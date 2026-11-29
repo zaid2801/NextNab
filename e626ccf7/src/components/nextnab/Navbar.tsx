@@ -13,7 +13,7 @@ const navLinks = [
   { to: "/groceries", label: "Groceries" },
   { to: "/home-services", label: "Home Services" },
   { to: "/how-it-works", label: "How it Works" },
-  { to: "/partner", label: "Partner with Us" },
+  { to: "/partner", label: "Partner with Us", guestOnly: true },
 ] as const;
 
 const iconLink =
@@ -24,6 +24,7 @@ export function Navbar() {
   const { user, signOut, roles } = useAuth();
   const { count } = useCart();
   const isAdmin = roles.includes("admin");
+  const visibleLinks = navLinks.filter((link) => !("guestOnly" in link && link.guestOnly && user));
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 backdrop-blur-xl">
@@ -35,7 +36,7 @@ export function Navbar() {
         </div>
 
         <nav aria-label="Main" className="hidden min-w-0 items-center gap-1 xl:flex">
-          {navLinks.map((link) => (
+          {visibleLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
@@ -136,7 +137,7 @@ export function Navbar() {
       {open && (
         <div className="border-t border-border/60 bg-background xl:hidden">
           <div className={`${container} flex flex-col gap-1 py-3`}>
-            {navLinks.map((link) => (
+            {visibleLinks.map((link) => (
               <Link
                 key={link.to}
                 to={link.to}
