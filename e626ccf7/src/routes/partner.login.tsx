@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, BadgeCheck, LogIn, Zap } from "lucide-react";
+import { ArrowRight, BadgeCheck, KeyRound, Loader2, LogIn, Mail, Zap } from "lucide-react";
 import { toast } from "sonner";
 import markAsset from "@/assets/nextnab-mark.png";
 import { Logo } from "@/components/nextnab/Logo";
@@ -8,15 +8,43 @@ import { Button } from "@/components/nextnab/Button";
 import { OtpVerify } from "@/components/nextnab/OtpVerify";
 import { PartnerShell } from "@/components/nextnab/PartnerShell";
 import { useAuth } from "@/hooks/useAuth";
-import { requestPartnerOtp, verifyPartnerOtp } from "@/integrations/email/server";
-import { isValidPhone } from "@/lib/partner-options";
+import {
+  getEmailAuthConfig,
+  requestEmailOtp,
+  requestPartnerOtp,
+  verifyEmailOtp,
+  verifyPartnerOtp,
+} from "@/integrations/email/server";
+import { supabase } from "@/integrations/supabase/client";
+import { isValidPhone, normalizeIndianPhone } from "@/lib/partner-options";
 import { cn } from "@/lib/utils";
+import type { PartnerType } from "@/types";
 
 const title = "Partner login — NextNab";
 const description =
-  "Sign in to your NextNab partner account to manage your store, services or deliveries in Latur.";
+  "Sign in or create a NextNab partner account to manage your store, services or deliveries in Latur.";
+
+const ROLES = [
+  { id: "shopkeeper", label: "Shopkeeper", home: "/merchant" },
+  { id: "service_provider", label: "Service Provider", home: "/provider" },
+  { id: "rider", label: "Rider", home: "/rider" },
+] as const;
+
+type RoleId = (typeof ROLES)[number]["id"];
+type AuthMode = "signin" | "signup" | "forgot" | "reset";
 
 export const Route = createFileRoute("/partner/login")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "signin" | "signup" | undefined; type?: PartnerType | undefined } => {
+    const rawType = search["type"];
+    const rawMode = search["mode"];
+    const validTypes: PartnerType[] = ["shopkeeper", "service_provider", "rider"];
+    return {
+      type: validTypes.includes(rawType as PartnerType) ? (rawType as PartnerType) : undefined,
+      mode: rawMode === "signup" || rawMode === "signin" ? rawMode : undefined,
+    };
+  },
   head: () => ({
     meta: [
       { title },
@@ -30,40 +58,23 @@ export const Route = createFileRoute("/partner/login")({
   component: PartnerLoginPage,
 });
 
-const ROLES = [
-  { id: "shopkeeper", label: "Shopkeeper", home: "/merchant" },
-  { id: "service_provider", label: "Service Provider", home: "/provider" },
-  { id: "rider", label: "Rider", home: "/rider" },
-] as const;
+const AUTH_TIMEOUT_MS = 20_000;
+const inputCls =
+  "w-full rounded-xl bg-surface-low px-4 pb-3 pt-7 text-sm text-foreground shadow-soft outline-none transition-colors focus:bg-surface-container";
+const labelCls =
+  "pointer-events-none absolute left-4 top-5 origin-left text-sm text-muted-foreground transition-all peer-focus:-translate-y-3 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-3 peer-[:not(:placeholder-shown)]:scale-75 peer-[:not(:placeholder-shown)]:text-primary";
 
-type RoleId = (typeof ROLES)[number]["id"];
-
-function GoogleIcon() {
-  return (
-    <svg
-      className="size-5"
-      viewBox="0 0 48 48"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <path
-        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-        fill="#EA4335"
-      />
-      <path
-        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-        fill="#4285F4"
-      />
-      <path
-        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-        fill="#FBBC05"
-      />
-      <path
-        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-        fill="#34A853"
-      />
-    </svg>
-  );
+function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        reject(
+          new Error(`${label}: no response from server. Check your connection and try again.`),
+        );
+      }, AUTH_TIMEOUT_MS);
+    }),
+  ]);
 }
 
 function HeroPanel() {
@@ -100,11 +111,9 @@ function PageFrame({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center justify-between px-4 lg:px-12">
           <Logo />
           <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              Already have an account?
-            </span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">Customer login?</span>
             <Link to="/login" className="text-sm font-semibold text-primary hover:underline">
-              Log In
+              Customer Log In
             </Link>
           </div>
         </div>
@@ -120,27 +129,111 @@ function PageFrame({ children }: { children: React.ReactNode }) {
 }
 
 function PartnerLoginPage() {
-  const [role, setRole] = useState<RoleId>("shopkeeper");
+  const { mode: initialMode, type: initialType } = Route.useSearch();
+  const [role, setRole] = useState<RoleId>(initialType ?? "shopkeeper");
+  const [mode, setMode] = useState<AuthMode>(initialMode ?? "signin");
+  const [loginMethod, setLoginMethod] = useState<"password" | "phone_otp">("password");
+
+  const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const [otpEmailAvailable, setOtpEmailAvailable] = useState(false);
+  const [otpPurpose, setOtpPurpose] = useState<"signup" | "email" | null>(null);
+  const [otpUserId, setOtpUserId] = useState<string | null>(null);
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
+  const [inbox, setInbox] = useState<"signup" | null>(null);
+  const [resetSent, setResetSent] = useState(false);
+
   const redirectingRef = useRef(false);
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const home = (ROLES.find((option) => option.id === role) ?? ROLES[0]).home;
 
-  if (user) {
+  useEffect(() => {
+    if (initialType) setRole(initialType);
+  }, [initialType]);
+
+  useEffect(() => {
+    if (initialMode) setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    getEmailAuthConfig()
+      .then((config) => setOtpEmailAvailable(config.otpEmail))
+      .catch(() => setOtpEmailAvailable(false));
+  }, []);
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setOtpPurpose(null);
+        setMaskedEmail(null);
+        setInbox(null);
+        setResetSent(false);
+        setPassword("");
+        setMode("reset");
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  async function routeAfterSignIn(userId: string) {
+    const [{ data: roleRows }, { data: apps }] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", userId),
+      supabase
+        .from("partner_applications")
+        .select("id, partner_type, status")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(5),
+    ]);
+
+    const userRoles = (roleRows ?? []).map((r) => r.role);
+    if (userRoles.includes(role)) {
+      await navigate({ to: home });
+      return;
+    }
+
+    const matchingApp = (apps ?? []).find((a) => a.partner_type === role) ?? apps?.[0];
+    if (matchingApp) {
+      await navigate({ to: "/partner/status" });
+      return;
+    }
+
+    await navigate({ to: "/partner/join", search: { type: role } });
+  }
+
+  if (user && mode !== "reset") {
     return (
       <PartnerShell icon={LogIn} title="You're signed in" subtitle={user.email ?? undefined}>
         <p className="text-center text-sm text-muted-foreground">
-          Continue with your partner application, or open your dashboard if you're already approved.
+          Continue with your partner registration, check your approval status, or open your
+          dashboard.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link to="/partner/status">
-            <Button>Application status</Button>
+          {hasRole("shopkeeper") && (
+            <Link to="/merchant">
+              <Button>Merchant dashboard</Button>
+            </Link>
+          )}
+          {hasRole("service_provider") && (
+            <Link to="/provider">
+              <Button>Provider dashboard</Button>
+            </Link>
+          )}
+          {hasRole("rider") && (
+            <Link to="/rider">
+              <Button>Rider dashboard</Button>
+            </Link>
+          )}
+          <Link to="/partner/join" search={{ type: role }}>
+            <Button variant="outline">Apply as partner</Button>
           </Link>
-          <Link to="/partner">
-            <Button variant="outline">Partner home</Button>
+          <Link to="/partner/status">
+            <Button variant="outline">Application status</Button>
           </Link>
         </div>
       </PartnerShell>
@@ -153,10 +246,8 @@ function PartnerLoginPage() {
         <OtpVerify
           email={maskedEmail}
           purpose="email"
-          backLabel="Use a different number"
+          backLabel="Use another login method"
           onVerified={() => {
-            // The magic-link redirect already owns navigation; a router push
-            // here would race the full-page load and strand the user.
             if (!redirectingRef.current) void navigate({ to: home });
           }}
           onBack={() => setMaskedEmail(null)}
@@ -183,25 +274,245 @@ function PartnerLoginPage() {
     );
   }
 
-  async function getOtp(event: React.FormEvent) {
+  if (otpPurpose === "signup") {
+    return (
+      <PageFrame>
+        <OtpVerify
+          email={email}
+          purpose="signup"
+          onVerified={() => {
+            if (!redirectingRef.current) {
+              void navigate({ to: "/partner/join", search: { type: role } });
+            }
+          }}
+          onBack={() => setOtpPurpose(null)}
+          verifyCode={async (code) => {
+            await withTimeout(
+              verifyEmailOtp({
+                data: {
+                  email,
+                  purpose: "signup",
+                  code,
+                  userId: otpUserId ?? undefined,
+                  redirectTo: `${window.location.origin}/partner/join?type=${role}`,
+                },
+              }),
+              "Code verification",
+            );
+            const { error } = await withTimeout(
+              supabase.auth.signInWithPassword({ email, password }),
+              "Sign in after verification",
+            );
+            if (error) {
+              setOtpPurpose(null);
+              setMode("signin");
+              toast.message("Email verified — sign in with your password to continue");
+            }
+          }}
+          resendCode={async () => {
+            const otp = await withTimeout(
+              requestEmailOtp({ data: { email, purpose: "signup" } }),
+              "New code request",
+            );
+            if (!otp.sent) {
+              throw new Error(otp.error ?? "Could not send a new verification code");
+            }
+          }}
+        />
+      </PageFrame>
+    );
+  }
+
+  if (inbox === "signup") {
+    return (
+      <PageFrame>
+        <div className="text-center">
+          <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
+            <Mail className="size-7" aria-hidden="true" />
+          </div>
+          <h1 className="font-display text-2xl font-extrabold">Confirm your email</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            We sent a confirmation link to{" "}
+            <span className="font-semibold text-foreground">{email}</span>. Open it (check
+            Spam/Promotions too), confirm your email, then sign in to finish your partner
+            registration.
+          </p>
+          <div className="mt-6 space-y-2.5">
+            <Button
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                setInbox(null);
+                setMode("signin");
+                setLoginMethod("password");
+              }}
+            >
+              I confirmed — sign in now
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              className="w-full"
+              loading={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const { error } = await withTimeout(
+                    supabase.auth.resend({ type: "signup", email }),
+                    "Resend",
+                  );
+                  if (error) throw error;
+                  toast.success("Confirmation email resent — check your inbox");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Could not resend email");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Resend confirmation email
+            </Button>
+            <Button variant="ghost" className="w-full" onClick={() => setInbox(null)}>
+              Back
+            </Button>
+          </div>
+        </div>
+      </PageFrame>
+    );
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!isValidPhone(phone)) {
-      toast.error("Enter a valid 10-digit mobile number");
-      return;
-    }
     setBusy(true);
     try {
-      const result = await requestPartnerOtp({ data: { phone, role } });
-      if (!result.available) {
-        toast.error("OTP service is not configured on this server yet");
+      if (mode === "forgot") {
+        const { error } = await withTimeout(
+          supabase.auth.resetPasswordForEmail(email.trim(), {
+            redirectTo: `${window.location.origin}/partner/login?type=${role}`,
+          }),
+          "Reset link",
+        );
+        if (error) throw error;
+        setResetSent(true);
+        toast.success("Password reset link sent — check your email");
         return;
       }
-      if (!result.sent) {
-        toast.error(result.error ?? "Could not send the code right now");
+
+      if (mode === "reset") {
+        if (password.length < 6) {
+          toast.error("Password must be at least 6 characters");
+          return;
+        }
+        const { error } = await withTimeout(
+          supabase.auth.updateUser({ password }),
+          "Password update",
+        );
+        if (error) throw error;
+        toast.success("Password updated");
+        setPassword("");
+        setMode("signin");
+        await navigate({ to: home });
         return;
       }
-      setMaskedEmail(result.maskedEmail ?? "your registered email");
-      toast.success("Code sent to your registered email");
+
+      if (mode === "signin" && loginMethod === "phone_otp") {
+        if (!isValidPhone(phone)) {
+          toast.error("Enter a valid 10-digit mobile number");
+          return;
+        }
+        const result = await withTimeout(
+          requestPartnerOtp({ data: { phone, role } }),
+          "Partner OTP",
+        );
+        if (!result.available) {
+          toast.error("OTP email is not configured — please sign in with Email & Password");
+          setLoginMethod("password");
+          return;
+        }
+        if (!result.sent) {
+          toast.error(
+            result.error ?? "Could not send OTP right now — try Email & Password login below",
+          );
+          return;
+        }
+        setMaskedEmail(result.maskedEmail ?? "your registered email");
+        toast.success("Code sent to your registered email");
+        return;
+      }
+
+      if (mode === "signin") {
+        const { data, error } = await withTimeout(
+          supabase.auth.signInWithPassword({ email: email.trim(), password }),
+          "Partner login",
+        );
+        if (error) throw error;
+        toast.success("Welcome back to NextNab");
+        if (data.user) {
+          await routeAfterSignIn(data.user.id);
+        } else {
+          await navigate({ to: home });
+        }
+        return;
+      }
+
+      if (!fullName.trim()) {
+        toast.error("Enter your full name");
+        return;
+      }
+      if (!isValidPhone(phone)) {
+        toast.error("Enter a valid 10-digit Indian mobile number");
+        return;
+      }
+      if (password.length < 6) {
+        toast.error("Password must be at least 6 characters");
+        return;
+      }
+
+      const trimmedEmail = email.trim().toLowerCase();
+      const { data, error } = await withTimeout(
+        supabase.auth.signUp({
+          email: trimmedEmail,
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/partner/join?type=${role}`,
+            data: {
+              full_name: fullName.trim(),
+              phone: phone.trim(),
+              role: "customer",
+            },
+          },
+        }),
+        "Partner sign up",
+      );
+      if (error) throw error;
+
+      // Supabase returns an empty identities array when the email already exists.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        toast.error("An account with this email already exists — please log in instead.");
+        setMode("signin");
+        setLoginMethod("password");
+        return;
+      }
+
+      if (data.session) {
+        toast.success("Account created — complete your partner details next");
+        await navigate({ to: "/partner/join", search: { type: role } });
+        return;
+      }
+
+      const otp = await withTimeout(
+        requestEmailOtp({ data: { email: trimmedEmail, purpose: "signup" } }),
+        "Verification code",
+      ).catch(() => ({ sent: false as const }));
+
+      if (otp.sent) {
+        setOtpUserId(data.user?.id ?? null);
+        setOtpPurpose("signup");
+        toast.success("Account created — enter the 6-digit code sent to your email");
+      } else {
+        setInbox("signup");
+        toast.success("Account created — check your email to confirm and continue");
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Something went wrong");
     } finally {
@@ -209,26 +520,158 @@ function PartnerLoginPage() {
     }
   }
 
+  if (mode === "reset") {
+    return (
+      <PageFrame>
+        <div className="mb-6">
+          <div className="mb-4 grid size-14 place-items-center rounded-xl bg-secondary text-primary">
+            <KeyRound className="size-7" aria-hidden="true" />
+          </div>
+          <h1 className="font-display text-2xl font-extrabold">Set a new password</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Choose a password of at least 6 characters.
+          </p>
+        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="relative">
+            <input
+              id="partner-new-password"
+              type="password"
+              placeholder=" "
+              minLength={6}
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={cn("peer", inputCls)}
+            />
+            <label htmlFor="partner-new-password" className={labelCls}>
+              New Password
+            </label>
+          </div>
+          <Button type="submit" size="lg" className="w-full py-4" loading={busy}>
+            Update password
+          </Button>
+        </form>
+      </PageFrame>
+    );
+  }
+
+  if (mode === "forgot") {
+    return (
+      <PageFrame>
+        {resetSent ? (
+          <div className="text-center">
+            <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
+              <Mail className="size-7" aria-hidden="true" />
+            </div>
+            <h1 className="font-display text-2xl font-extrabold">Check your email</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              We sent a password reset link to{" "}
+              <span className="font-semibold text-foreground">{email}</span>.
+            </p>
+            <Button
+              variant="outline"
+              className="mt-6 w-full"
+              onClick={() => {
+                setResetSent(false);
+                setMode("signin");
+              }}
+            >
+              Back to login
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-6">
+              <div className="mb-4 grid size-14 place-items-center rounded-xl bg-secondary text-primary">
+                <KeyRound className="size-7" aria-hidden="true" />
+              </div>
+              <h1 className="font-display text-2xl font-extrabold">Forgot password?</h1>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Enter your registered email and we&apos;ll send a reset link.
+              </p>
+            </div>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              <div className="relative">
+                <input
+                  id="partner-reset-email"
+                  type="email"
+                  placeholder=" "
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={cn("peer", inputCls)}
+                />
+                <label htmlFor="partner-reset-email" className={labelCls}>
+                  Email Address
+                </label>
+              </div>
+              <Button type="submit" size="lg" className="w-full py-4" loading={busy}>
+                Send reset link
+              </Button>
+              <button
+                type="button"
+                onClick={() => setMode("signin")}
+                className="text-center text-xs font-semibold text-primary hover:underline"
+              >
+                Back to partner login
+              </button>
+            </form>
+          </>
+        )}
+      </PageFrame>
+    );
+  }
+
   return (
     <PageFrame>
-      <div className="mb-8 h-32 overflow-hidden rounded-xl shadow-soft md:hidden">
+      <div className="mb-6 h-32 overflow-hidden rounded-xl shadow-soft md:hidden">
         <img src="/delivery-hero.png" alt="" className="size-full object-cover" />
       </div>
 
-      <div className="mb-8">
-        <div className="mb-4 grid size-16 place-items-center rounded-xl bg-background shadow-soft">
-          <img src={markAsset} alt="NextNab logo" className="size-9 object-contain" />
+      <div className="mb-6">
+        <div className="mb-4 grid size-14 place-items-center rounded-xl bg-background shadow-soft">
+          <img src={markAsset} alt="NextNab logo" className="size-8 object-contain" />
         </div>
-        <h1 className="font-display text-3xl font-extrabold tracking-tight">
-          Welcome Back, Partner
+        <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+          {mode === "signup" ? "Partner Sign Up" : "Welcome Back, Partner"}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Select your role and enter your phone number to access your partner account.
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          {mode === "signup"
+            ? "Create your account first, then submit your store, service, or rider details."
+            : "Select your role and sign in to access your partner dashboard."}
         </p>
       </div>
 
       <div
-        className="mb-6 flex w-full rounded-xl bg-surface-container p-1"
+        className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1"
+        role="tablist"
+        aria-label="Authentication mode"
+      >
+        {(["signin", "signup"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={mode === tab}
+            onClick={() => {
+              setMode(tab);
+              if (tab === "signup") setLoginMethod("password");
+            }}
+            className={cn(
+              "rounded-lg py-2 text-sm font-bold transition-all",
+              mode === tab
+                ? "bg-card text-primary shadow-soft"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {tab === "signin" ? "Login" : "Sign up"}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className="mb-5 flex w-full rounded-xl bg-surface-container p-1"
         role="tablist"
         aria-label="Partner role"
       >
@@ -240,7 +683,7 @@ function PartnerLoginPage() {
             aria-selected={role === option.id}
             onClick={() => setRole(option.id)}
             className={cn(
-              "flex-1 rounded-lg py-2 text-sm font-semibold transition-all",
+              "flex-1 rounded-lg py-2 text-xs font-semibold transition-all sm:text-sm",
               role === option.id
                 ? "bg-card text-foreground shadow-soft"
                 : "text-muted-foreground hover:bg-surface-low",
@@ -251,64 +694,166 @@ function PartnerLoginPage() {
         ))}
       </div>
 
-      <form onSubmit={getOtp} className="flex flex-col gap-4">
-        <div className="relative">
-          <input
-            id="partner-phone"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
-            placeholder=" "
-            required
-            value={phone}
-            onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))}
-            className="peer w-full rounded-xl bg-surface-low px-4 pb-3 pt-7 text-foreground shadow-soft outline-none transition-colors focus:bg-surface-container"
-          />
-          <label
-            htmlFor="partner-phone"
-            className="pointer-events-none absolute left-4 top-5 origin-left text-muted-foreground transition-all peer-focus:-translate-y-3 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-3 peer-[:not(:placeholder-shown)]:scale-75 peer-[:not(:placeholder-shown)]:text-primary"
-          >
-            Phone Number
-          </label>
-        </div>
-        <Button type="submit" size="lg" className="group w-full py-4" loading={busy}>
-          Get OTP
-          <ArrowRight
-            className="size-5 transition-transform group-hover:translate-x-1"
-            aria-hidden="true"
-          />
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+        {mode === "signup" && (
+          <>
+            <div className="relative">
+              <input
+                id="partner-name"
+                type="text"
+                autoComplete="name"
+                placeholder=" "
+                required
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                className={cn("peer", inputCls)}
+              />
+              <label htmlFor="partner-name" className={labelCls}>
+                Full Name
+              </label>
+            </div>
+            <div className="relative">
+              <input
+                id="partner-signup-phone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                placeholder=" "
+                required
+                value={phone}
+                onChange={(event) => setPhone(normalizeIndianPhone(event.target.value))}
+                className={cn("peer", inputCls)}
+              />
+              <label htmlFor="partner-signup-phone" className={labelCls}>
+                10-digit Mobile Number
+              </label>
+            </div>
+          </>
+        )}
+
+        {mode === "signin" && loginMethod === "phone_otp" ? (
+          <div className="relative">
+            <input
+              id="partner-phone"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder=" "
+              required
+              value={phone}
+              onChange={(event) => setPhone(normalizeIndianPhone(event.target.value))}
+              className={cn("peer", inputCls)}
+            />
+            <label htmlFor="partner-phone" className={labelCls}>
+              Registered Phone Number
+            </label>
+          </div>
+        ) : (
+          <>
+            <div className="relative">
+              <input
+                id="partner-email"
+                type="email"
+                autoComplete="email"
+                placeholder=" "
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className={cn("peer", inputCls)}
+              />
+              <label htmlFor="partner-email" className={labelCls}>
+                Email Address
+              </label>
+            </div>
+            <div className="relative">
+              <input
+                id="partner-password"
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                placeholder=" "
+                minLength={6}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className={cn("peer", inputCls)}
+              />
+              <label htmlFor="partner-password" className={labelCls}>
+                Password
+              </label>
+            </div>
+          </>
+        )}
+
+        {mode === "signin" && loginMethod === "password" && (
+          <div className="text-right">
+            <button
+              type="button"
+              onClick={() => {
+                setResetSent(false);
+                setMode("forgot");
+              }}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Forgot password?
+            </button>
+          </div>
+        )}
+
+        <Button type="submit" size="lg" className="group mt-1 w-full py-4" loading={busy}>
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {mode === "signup"
+            ? "Create partner account"
+            : loginMethod === "phone_otp"
+              ? "Get OTP"
+              : "Sign in"}
+          {!busy && (
+            <ArrowRight
+              className="size-5 transition-transform group-hover:translate-x-1"
+              aria-hidden="true"
+            />
+          )}
         </Button>
       </form>
 
-      <div className="relative my-8 flex items-center justify-center">
-        <div className="absolute inset-0 flex items-center">
-          <div className="h-px w-full bg-border" />
-        </div>
-        <span className="relative bg-card px-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Or continue with
-        </span>
-      </div>
+      {mode === "signin" && otpEmailAvailable && (
+        <button
+          type="button"
+          onClick={() => setLoginMethod((prev) => (prev === "password" ? "phone_otp" : "password"))}
+          className="mt-4 w-full text-center text-xs font-semibold text-primary hover:underline"
+        >
+          {loginMethod === "password"
+            ? "Sign in with registered phone OTP instead"
+            : "Sign in with email & password instead"}
+        </button>
+      )}
 
-      <Button
-        type="button"
-        variant="secondary"
-        size="lg"
-        className="w-full py-4"
-        onClick={() =>
-          toast.message("Google sign-in for partners is coming soon — use the OTP above")
-        }
-      >
-        <GoogleIcon />
-        Google
-      </Button>
-
-      <div className="mt-8 text-center">
-        <p className="text-sm text-muted-foreground">
-          New to NextNab?{" "}
-          <Link to="/partner/join" className="font-semibold text-primary hover:underline">
-            Create an account
-          </Link>
-        </p>
+      <div className="mt-6 text-center text-sm text-muted-foreground">
+        {mode === "signin" ? (
+          <p>
+            New to NextNab?{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signup");
+                setLoginMethod("password");
+              }}
+              className="font-semibold text-primary hover:underline"
+            >
+              Create a partner account
+            </button>
+          </p>
+        ) : (
+          <p>
+            Already have an account?{" "}
+            <button
+              type="button"
+              onClick={() => setMode("signin")}
+              className="font-semibold text-primary hover:underline"
+            >
+              Sign in
+            </button>
+          </p>
+        )}
       </div>
     </PageFrame>
   );

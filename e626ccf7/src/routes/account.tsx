@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Home, MapPin, Package, Star, Trash2, User, Wrench } from "lucide-react";
+import {
+  Bike,
+  Home,
+  MapPin,
+  Package,
+  ShieldCheck,
+  Star,
+  Store,
+  Trash2,
+  User,
+  Wrench,
+} from "lucide-react";
 import { PageShell } from "@/components/nextnab/PageShell";
 import { Button } from "@/components/nextnab/Button";
 import { Field, TextInput, PhoneInput } from "@/components/nextnab/Form";
@@ -40,7 +51,7 @@ const emptyAddress = {
 };
 
 function AccountPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, hasRole } = useAuth();
   const { profile, isLoading, save } = useProfile();
   const {
     addresses,
@@ -104,6 +115,39 @@ function AccountPage() {
           <Link to="/bookings">
             <Button variant="outline" size="sm">
               <Wrench className="size-4" /> My bookings
+            </Button>
+          </Link>
+          {hasRole("shopkeeper") && (
+            <Link to="/merchant">
+              <Button variant="outline" size="sm">
+                <Store className="size-4" /> Merchant dashboard
+              </Button>
+            </Link>
+          )}
+          {hasRole("service_provider") && (
+            <Link to="/provider">
+              <Button variant="outline" size="sm">
+                <Wrench className="size-4" /> Provider dashboard
+              </Button>
+            </Link>
+          )}
+          {hasRole("rider") && (
+            <Link to="/rider">
+              <Button variant="outline" size="sm">
+                <Bike className="size-4" /> Rider dashboard
+              </Button>
+            </Link>
+          )}
+          {hasRole("admin") && (
+            <Link to="/admin">
+              <Button variant="outline" size="sm">
+                <ShieldCheck className="size-4" /> Admin panel
+              </Button>
+            </Link>
+          )}
+          <Link to="/partner/status">
+            <Button variant="outline" size="sm">
+              Partner status
             </Button>
           </Link>
         </div>

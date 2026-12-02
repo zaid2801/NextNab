@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Bike,
@@ -35,7 +35,12 @@ import {
   useSubmitPartnerApplication,
   type PartnerApplicationInput,
 } from "@/hooks/usePartner";
-import { BUSINESS_CATEGORIES, SERVICE_ROLES, isValidPhone } from "@/lib/partner-options";
+import {
+  BUSINESS_CATEGORIES,
+  SERVICE_ROLES,
+  isValidPhone,
+  normalizeIndianPhone,
+} from "@/lib/partner-options";
 import { fieldBase } from "@/components/nextnab/Form";
 import type { PartnerType } from "@/types";
 
@@ -142,6 +147,21 @@ function PartnerJoinPage() {
   const set = (key: keyof typeof form) => (value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
+  useEffect(() => {
+    if (!user) return;
+    const metaName =
+      typeof user.user_metadata?.["full_name"] === "string" ? user.user_metadata["full_name"] : "";
+    const metaPhone =
+      typeof user.user_metadata?.["phone"] === "string"
+        ? normalizeIndianPhone(user.user_metadata["phone"])
+        : "";
+    setForm((prev) => ({
+      ...prev,
+      full_name: prev.full_name || metaName,
+      phone: prev.phone || metaPhone,
+    }));
+  }, [user]);
+
   if (loading) {
     return (
       <PartnerShell title="Partner registration">
@@ -154,7 +174,7 @@ function PartnerJoinPage() {
     return (
       <PartnerShell
         icon={Lock}
-        title="Sign in to continue"
+        title="Create or sign in to continue"
         subtitle="Your application is saved to your NextNab account"
       >
         <p className="text-center text-sm text-muted-foreground">
@@ -162,11 +182,11 @@ function PartnerJoinPage() {
           verification documents stay private to you.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link to="/partner/login">
-            <Button>Partner login</Button>
+          <Link to="/partner/login" search={{ mode: "signup", type: initialType }}>
+            <Button>Create partner account</Button>
           </Link>
-          <Link to="/partner">
-            <Button variant="outline">Back to partner home</Button>
+          <Link to="/partner/login" search={{ mode: "signin", type: initialType }}>
+            <Button variant="outline">Partner login</Button>
           </Link>
         </div>
       </PartnerShell>
@@ -320,7 +340,7 @@ function PartnerJoinPage() {
               <Field label="Mobile number" required>
                 <PhoneInput
                   value={form.phone}
-                  onChange={(event) => set("phone")(event.target.value.replace(/\D/g, ""))}
+                  onChange={(event) => set("phone")(normalizeIndianPhone(event.target.value))}
                 />
               </Field>
               <Field label="City" required>
