@@ -12,6 +12,7 @@ import {
   getEmailAuthConfig,
   requestEmailOtp,
   requestPartnerOtp,
+  signInPartnerWithPhone,
   verifyEmailOtp,
   verifyPartnerOtp,
 } from "@/integrations/email/server";
@@ -441,14 +442,42 @@ function PartnerLoginPage() {
       }
 
       if (mode === "signin") {
-        const { data, error } = await withTimeout(
-          supabase.auth.signInWithPassword({ email: email.trim(), password }),
-          "Partner login",
-        );
-        if (error) throw error;
+        const identifier = email.trim();
+        let signedInUserId: string | undefined;
+
+        if (identifier.includes("@")) {
+          const { data, error } = await withTimeout(
+            supabase.auth.signInWithPassword({ email: identifier, password }),
+            "Partner login",
+          );
+          if (error) throw error;
+          signedInUserId = data.user?.id;
+        } else {
+          const normalizedPhone = normalizeIndianPhone(identifier);
+          if (!isValidPhone(normalizedPhone)) {
+            toast.error("Enter a valid email address or 10-digit mobile number");
+            return;
+          }
+          const result = await withTimeout(
+            signInPartnerWithPhone({
+              data: { phone: normalizedPhone, role, password },
+            }),
+            "Partner login",
+          );
+          const { error: sessionError } = await withTimeout(
+            supabase.auth.setSession({
+              access_token: result.access_token,
+              refresh_token: result.refresh_token,
+            }),
+            "Session setup",
+          );
+          if (sessionError) throw sessionError;
+          signedInUserId = result.userId;
+        }
+
         toast.success("Welcome back to NextNab");
-        if (data.user) {
-          await routeAfterSignIn(data.user.id);
+        if (signedInUserId) {
+          await routeAfterSignIn(signedInUserId);
         } else {
           await navigate({ to: home });
         }
@@ -753,8 +782,8 @@ function PartnerLoginPage() {
             <div className="relative">
               <input
                 id="partner-email"
-                type="email"
-                autoComplete="email"
+                type={mode === "signup" ? "email" : "text"}
+                autoComplete={mode === "signup" ? "email" : "username"}
                 placeholder=" "
                 required
                 value={email}
@@ -762,7 +791,7 @@ function PartnerLoginPage() {
                 className={cn("peer", inputCls)}
               />
               <label htmlFor="partner-email" className={labelCls}>
-                Email Address
+                {mode === "signup" ? "Email Address" : "Email or 10-digit Phone"}
               </label>
             </div>
             <div className="relative">

@@ -69,15 +69,27 @@ async function sendViaResend(to: string, code: string): Promise<{ ok: boolean; e
   });
   if (response.ok) return { ok: true };
   const body = (await response.json().catch(() => null)) as { message?: string } | null;
-  return { ok: false, error: body?.message ?? `Email provider error (${response.status})` };
+  const rawMessage = body?.message ?? `Email provider error (${response.status})`;
+  const isSandboxRestriction =
+    rawMessage.includes("testing emails") || rawMessage.includes("verify a domain");
+  return {
+    ok: false,
+    error: isSandboxRestriction
+      ? "Email OTP is unavailable until a sender domain is verified. Please sign in with your password instead."
+      : rawMessage,
+  };
 }
 
 /**
  * Tells the client whether the 6-digit code pipeline is live, so the UI only
- * offers code-based login when codes can actually be emailed.
+ * offers code-based login when a verified sender domain is configured.
  */
 export const getEmailAuthConfig = createServerFn({ method: "GET" }).handler(() => ({
-  otpEmail: Boolean(process.env["RESEND_API_KEY"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]),
+  otpEmail: Boolean(
+    process.env["RESEND_API_KEY"] &&
+    process.env["RESEND_FROM"] &&
+    process.env["SUPABASE_SERVICE_ROLE_KEY"],
+  ),
 }));
 
 async function issueEmailCode(
@@ -331,4 +343,39 @@ export const verifyPartnerOtp = createServerFn({ method: "POST" })
     });
     if (linkError) throw linkError;
     return { actionLink: link.properties.action_link };
+  });
+
+/**
+ * Resolves a partner's phone number to their account email server-side and
+ * verifies their password without exposing the email address to the browser.
+ */
+export const signInPartnerWithPhone = createServerFn({ method: "POST" })
+  .validator(
+    partnerOtpInput.extend({
+      password: z.string().min(6, "Password must be at least 6 characters"),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const supabase = serverSupabase();
+    if (!supabase) {
+      throw new Error("Server authentication is not configured yet.");
+    }
+    const email = await resolvePartnerEmail(supabase, data.phone, data.role);
+    if (!email) {
+      throw new Error("Invalid phone number or password.");
+    }
+
+    const { data: signedIn, error } = await supabase.auth.signInWithPassword({
+      email,
+      password: data.password,
+    });
+    if (error || !signedIn.session) {
+      throw new Error("Invalid phone number or password.");
+    }
+
+    return {
+      access_token: signedIn.session.access_token,
+      refresh_token: signedIn.session.refresh_token,
+      userId: signedIn.user.id,
+    };
   });

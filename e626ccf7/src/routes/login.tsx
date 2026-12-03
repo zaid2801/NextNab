@@ -190,7 +190,6 @@ function LoginPage() {
             setOtpTransport("nextnab");
             setOtpPurpose("signup");
           } else {
-            if (otp.error) toast.error(`Code email failed: ${otp.error}`);
             // Supabase also emailed a confirmation link during signUp.
             setInbox("signup");
           }
