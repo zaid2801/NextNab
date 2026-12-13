@@ -35,7 +35,9 @@ export function LocationSelector({ className }: { className?: string }) {
         className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-foreground transition-colors hover:bg-brand-light sm:px-3 sm:text-sm"
       >
         <MapPin className="size-3.5 shrink-0 text-primary sm:size-4" aria-hidden="true" />
-        <span className="max-w-[115px] truncate sm:max-w-[180px] lg:max-w-[220px]">{label}</span>
+        <span className="max-w-[115px] truncate sm:max-w-[170px] lg:max-w-[135px] xl:max-w-[200px]">
+          {label}
+        </span>
         <ChevronDown
           className="size-3.5 shrink-0 text-muted-foreground sm:size-4"
           aria-hidden="true"

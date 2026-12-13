@@ -3,6 +3,7 @@ import { PageShell } from "@/components/nextnab/PageShell";
 import { HeroSection } from "@/components/nextnab/HeroSection";
 import { MarqueeStrip } from "@/components/nextnab/MarqueeStrip";
 import { CategorySection } from "@/components/nextnab/CategorySection";
+import { DeliveryHero } from "@/components/nextnab/home/DeliveryHero";
 import { HowItWorks } from "@/components/nextnab/HowItWorks";
 
 const title = "NextNab — 20-min grocery delivery & trusted home services in Latur";
@@ -29,6 +30,7 @@ function HomePage() {
       <HeroSection />
       <MarqueeStrip />
       <CategorySection />
+      <DeliveryHero />
       <HowItWorks />
     </PageShell>
   );

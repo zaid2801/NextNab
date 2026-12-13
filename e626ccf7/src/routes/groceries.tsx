@@ -112,7 +112,7 @@ function GroceriesPage() {
 
   return (
     <PageShell>
-      <div className="sticky top-16 z-40 border-b border-border/60 bg-background/90 backdrop-blur-xl">
+      <div className="sticky top-[114px] z-40 border-b border-border/60 bg-background/90 backdrop-blur-xl md:top-16">
         <div className={`${container} flex gap-2 overflow-x-auto py-3`}>
           <CategoryPill active={category === "all"} onClick={() => setCategory("all")}>
             <ShoppingBasket className="size-4" aria-hidden="true" />
