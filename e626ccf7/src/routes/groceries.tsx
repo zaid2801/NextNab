@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Apple,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Cookie,
   CupSoda,
   Milk,
@@ -135,47 +137,7 @@ function GroceriesPage() {
         </div>
       </div>
 
-      <section className={`${container} pt-6`}>
-        <div className="relative overflow-hidden rounded-[2rem] shadow-card">
-          <img
-            src={groceriesImage}
-            alt="Fresh groceries flying over a kitchen counter"
-            className="absolute inset-0 size-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#121c2a]/80 via-[#121c2a]/35 to-transparent" />
-
-          <Link
-            to="/cart"
-            aria-label={`Open cart, ${count} items`}
-            className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-card text-primary shadow-card transition-transform hover:scale-105 sm:right-5 sm:top-5 sm:size-14"
-          >
-            <ShoppingCart className="size-5 sm:size-6" aria-hidden="true" />
-            {count > 0 && (
-              <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground sm:min-w-6 sm:text-xs">
-                {count}
-              </span>
-            )}
-          </Link>
-
-          <div className="relative flex min-h-[280px] flex-col items-start justify-center gap-3.5 p-6 pr-16 sm:min-h-[380px] sm:gap-4 sm:p-10 sm:pr-20 lg:min-h-[440px] lg:p-12">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#6ffbbe] px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#00432b]">
-              <Zap className="size-3.5" aria-hidden="true" /> Lightning fast
-            </span>
-            <h1 className="font-display text-3xl font-extrabold leading-tight text-white sm:text-4xl">
-              Groceries in
-              <br />
-              <span className="text-[#6ffbbe]">20 Minutes</span>
-            </h1>
-            <p className="max-w-md text-sm text-white/85 sm:text-base">
-              Fresh produce, daily essentials, and local favorites delivered straight to your door
-              in Latur.
-            </p>
-            <Button size="lg" className="mt-2" onClick={scrollToDeals}>
-              Start Shopping <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-      </section>
+      <GroceriesHeroCarousel count={count} onStartShopping={scrollToDeals} />
 
       <section id="deals" className={`${container} scroll-mt-32 py-10`}>
         <div className="flex items-center justify-between gap-3">
@@ -238,6 +200,183 @@ function GroceriesPage() {
       <SuggestedRail mode="grocery" />
       <ShopLocalSection />
     </PageShell>
+  );
+}
+
+function GroceriesHeroCarousel({
+  count,
+  onStartShopping,
+}: {
+  count: number;
+  onStartShopping: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const dragX = useRef<number | null>(null);
+  const slideCount = 2;
+
+  const go = useCallback(
+    (next: number) => setIndex(((next % slideCount) + slideCount) % slideCount),
+    [slideCount],
+  );
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => setIndex((value) => (value + 1) % slideCount), 5000);
+    return () => window.clearInterval(timer);
+  }, [paused, slideCount]);
+
+  return (
+    <section className={`${container} pt-6`}>
+      <div
+        role="group"
+        aria-roledescription="carousel"
+        aria-label="Featured grocery promotions"
+        className="group/hero relative overflow-hidden rounded-[2rem] shadow-card"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={() => setPaused(false)}
+        onPointerDown={(event) => {
+          dragX.current = event.clientX;
+        }}
+        onPointerUp={(event) => {
+          if (dragX.current === null) return;
+          const delta = event.clientX - dragX.current;
+          dragX.current = null;
+          if (Math.abs(delta) > 40) go(index + (delta < 0 ? 1 : -1));
+        }}
+      >
+        <Link
+          to="/cart"
+          aria-label={`Open cart, ${count} items`}
+          className="absolute right-4 top-4 z-20 grid size-11 place-items-center rounded-full bg-card text-primary shadow-card transition-transform hover:scale-105 sm:right-5 sm:top-5 sm:size-14"
+        >
+          <ShoppingCart className="size-5 sm:size-6" aria-hidden="true" />
+          {count > 0 && (
+            <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground sm:min-w-6 sm:text-xs">
+              {count}
+            </span>
+          )}
+        </Link>
+
+        <div
+          className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{ transform: `translateX(-${index * 100}%)` }}
+        >
+          {/* Slide 1: Groceries in 20 Minutes */}
+          <div aria-hidden={index !== 0} className="relative w-full shrink-0 overflow-hidden">
+            <img
+              src={groceriesImage}
+              alt="Fresh groceries flying over a kitchen counter"
+              className={cn(
+                "absolute inset-0 size-full object-cover transition-transform duration-1000 ease-out",
+                index === 0 ? "scale-100" : "scale-105",
+              )}
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#121c2a]/85 via-[#121c2a]/40 to-transparent" />
+
+            <div className="relative flex min-h-[300px] flex-col items-start justify-center gap-3.5 p-6 pb-12 pr-16 sm:min-h-[380px] sm:gap-4 sm:p-10 sm:pb-12 sm:pr-20 lg:min-h-[440px] lg:p-12">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#6ffbbe] px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#00432b]">
+                <Zap className="size-3.5" aria-hidden="true" /> Lightning fast
+              </span>
+              <h1 className="font-display text-3xl font-extrabold leading-tight text-white sm:text-4xl lg:text-5xl">
+                Groceries in
+                <br />
+                <span className="text-[#6ffbbe]">20 Minutes</span>
+              </h1>
+              <p className="max-w-md text-sm text-white/85 sm:text-base">
+                Fresh produce, daily essentials, and local favorites delivered straight to your door
+                in Latur.
+              </p>
+              <Button size="lg" className="mt-1 sm:mt-2" onClick={onStartShopping}>
+                Start Shopping <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Slide 2: Your Neighborhood, Delivered */}
+          <div
+            aria-hidden={index !== 1}
+            className="relative w-full shrink-0 overflow-hidden bg-gradient-to-br from-primary via-brand to-[#9a63f2] text-primary-foreground"
+          >
+            <span
+              aria-hidden="true"
+              className="animate-nn-float-slow pointer-events-none absolute -left-12 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-20 right-16 size-56 rounded-full bg-white/10 blur-2xl"
+            />
+
+            <div className="relative grid min-h-[300px] grid-cols-[minmax(0,1fr)_116px] items-center gap-4 p-6 pb-12 pt-14 sm:min-h-[380px] sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-6 sm:p-10 sm:pb-12 sm:pr-20 md:grid-cols-[minmax(0,1fr)_270px] lg:min-h-[440px] lg:gap-10 lg:p-12 lg:pr-24">
+              <div>
+                <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-4xl lg:text-5xl">
+                  Your Neighborhood,
+                  <br />
+                  Delivered.
+                </h2>
+                <p className="mt-2.5 text-sm font-medium text-primary-foreground/90 sm:mt-3 sm:text-base lg:text-lg">
+                  30 Min Guaranteed.
+                </p>
+                <Button
+                  size="lg"
+                  onClick={onStartShopping}
+                  className="mt-4 bg-card text-primary shadow-soft hover:bg-secondary sm:mt-6"
+                >
+                  ORDER NOW <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+              <div
+                className={cn(
+                  "mx-auto w-full max-w-[116px] transition-all duration-700 sm:max-w-[220px] md:max-w-[260px]",
+                  index === 1 ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0",
+                )}
+              >
+                <img
+                  src="/delivery-hero.png"
+                  alt="NextNab delivery rider on a scooter"
+                  className="animate-nn-float-slow w-full rounded-2xl bg-white/95 object-contain p-1.5 shadow-soft sm:p-2"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          aria-label="Previous banner"
+          onClick={() => go(index - 1)}
+          className="absolute left-3 top-1/2 z-20 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/25 text-white opacity-0 backdrop-blur transition-opacity duration-300 hover:bg-black/45 focus-visible:opacity-100 group-hover/hero:opacity-100"
+        >
+          <ChevronLeft className="size-5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next banner"
+          onClick={() => go(index + 1)}
+          className="absolute right-3 top-1/2 z-20 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/25 text-white opacity-0 backdrop-blur transition-opacity duration-300 hover:bg-black/45 focus-visible:opacity-100 group-hover/hero:opacity-100"
+        >
+          <ChevronRight className="size-5" aria-hidden="true" />
+        </button>
+
+        <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2">
+          {[0, 1].map((dot) => (
+            <button
+              key={dot}
+              type="button"
+              aria-label={`Show banner ${dot + 1}`}
+              aria-current={dot === index}
+              onClick={() => go(dot)}
+              className={cn(
+                "h-2 rounded-full transition-all duration-500",
+                dot === index ? "w-7 bg-white" : "w-2 bg-white/50 hover:bg-white/80",
+              )}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
