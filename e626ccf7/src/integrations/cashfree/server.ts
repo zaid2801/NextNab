@@ -2,8 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestUrl } from "@tanstack/react-start/server";
 import { z } from "zod";
 
-const API_VERSION = "2";
-const SECRET_VERSION = "2022-09-01";
+const API_VERSION = "2023-08-01";
 const TERMINAL_FAILURES = new Set(["FAILED", "TERMINATED", "EXPIRED"]);
 
 export type CashfreeMode = "sandbox" | "production";
@@ -36,7 +35,6 @@ function authHeaders(config: CashfreeConfig): Record<string, string> {
     "x-api-version": API_VERSION,
     "x-client-id": config.appId,
     "x-client-secret": config.secretKey,
-    "x-client-secret-version": SECRET_VERSION,
   };
 }
 
@@ -87,7 +85,11 @@ export const createCashfreeOrder = createServerFn({ method: "POST" })
       }),
     });
 
-    if (!response.ok) throw new Error("Could not create the Cashfree order");
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => "");
+      console.error("[cashfree] createOrder failed", response.status, errBody);
+      throw new Error("Could not create the Cashfree order");
+    }
     const json = (await response.json()) as { payment_session_id?: string };
     if (!json.payment_session_id) throw new Error("Cashfree did not return a payment session");
 
