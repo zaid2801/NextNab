@@ -220,7 +220,7 @@ function OnlinePill({
 
 function Sidebar({ tab, onTab }: { tab: TabId; onTab: (next: TabId) => void }) {
   return (
-    <div className="lg:sticky lg:top-24 lg:self-start">
+    <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
       <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
         {TABS.map((item) => {
           const Icon = item.icon;

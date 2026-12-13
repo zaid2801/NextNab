@@ -46,16 +46,16 @@ export function Footer() {
               <span className="grid size-8 place-items-center rounded-full bg-accent text-primary">
                 <Mail className="size-4" aria-hidden="true" />
               </span>
-              <a href="mailto:support@nextnab.com" className="hover:text-primary">
-                support@nextnab.com
+              <a href="mailto:nextnab26@gmail.com" className="hover:text-primary">
+                nextnab26@gmail.com
               </a>
             </li>
             <li className="flex items-center gap-2.5">
               <span className="grid size-8 place-items-center rounded-full bg-accent text-primary">
                 <Phone className="size-4" aria-hidden="true" />
               </span>
-              <a href="tel:+919876543210" className="hover:text-primary">
-                +91 98765 43210
+              <a href="tel:+919420472706" className="hover:text-primary">
+                +91 94204 72706
               </a>
             </li>
           </ul>
@@ -71,7 +71,7 @@ export function Footer() {
         <div
           className={`${container} flex flex-col items-center justify-between gap-2 py-5 text-xs text-muted-foreground sm:flex-row`}
         >
-          <p>© 2024 NextNab Technologies. All rights reserved.</p>
+          <p>© 2026 NextNab Technologies. All rights reserved.</p>
           <p className="inline-flex items-center gap-1.5">
             Made with <Heart className="size-3.5 fill-brand text-brand" aria-hidden="true" /> in
             Latur.

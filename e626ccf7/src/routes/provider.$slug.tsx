@@ -136,10 +136,12 @@ function ProviderDetailPage() {
 
   return (
     <PageShell>
-      <div className={`${container} grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:py-12`}>
-        <div className="space-y-6">
-          <section className={`${card} p-6`}>
-            <div className="flex gap-4">
+      <div
+        className={`${container} grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:py-12 xl:grid-cols-[minmax(0,1fr)_380px]`}
+      >
+        <div className="min-w-0 space-y-6">
+          <section className={`${card} p-5 sm:p-6`}>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
               <div className="size-20 shrink-0 overflow-hidden rounded-2xl bg-secondary">
                 {provider.avatar_url ? (
                   <img

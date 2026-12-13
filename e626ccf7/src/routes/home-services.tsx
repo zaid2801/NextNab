@@ -148,22 +148,25 @@ function HomeServicesPage() {
             pricing.
           </p>
           <form
-            className="mt-7 flex max-w-2xl items-center gap-2 rounded-full border border-border bg-card p-1.5 pl-5 shadow-card"
+            className="mt-7 flex max-w-2xl items-center gap-2 rounded-full border border-border bg-card p-1.5 pl-3.5 shadow-card sm:pl-5"
             onSubmit={(event) => {
               event.preventDefault();
               jumpToPros();
             }}
           >
-            <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <Search
+              className="size-4 shrink-0 text-muted-foreground sm:size-5"
+              aria-hidden="true"
+            />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="What service do you need?"
               aria-label="Search home services"
-              className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none sm:h-11"
             />
-            <Button type="submit" className="shrink-0 px-6">
-              Search Services
+            <Button type="submit" className="shrink-0 px-4 sm:px-6">
+              Search<span className="hidden sm:inline">&nbsp;Services</span>
             </Button>
           </form>
         </div>
@@ -198,7 +201,7 @@ function HomeServicesPage() {
       <section className="bg-background">
         <div className={`${container} py-10`}>
           <h2 className="font-display text-lg font-extrabold tracking-tight">Explore Categories</h2>
-          <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-7">
             {categories.map((cat) => {
               const Icon = CATEGORY_ICON[cat.slug] ?? Wrench;
               const active = category === cat.slug;
@@ -212,14 +215,14 @@ function HomeServicesPage() {
                   }}
                   aria-pressed={active}
                   className={cn(
-                    "flex flex-col items-center gap-3 rounded-2xl px-3 py-5 transition-all duration-300",
+                    "flex flex-col items-center gap-2.5 rounded-2xl px-3 py-4 text-center transition-all duration-300 sm:gap-3 sm:py-5",
                     active
                       ? "bg-accent shadow-card ring-2 ring-primary"
                       : "bg-secondary hover:-translate-y-0.5 hover:shadow-card",
                   )}
                 >
-                  <span className="grid size-14 place-items-center rounded-full bg-card shadow-soft">
-                    <Icon className="size-6 text-primary" aria-hidden="true" />
+                  <span className="grid size-12 place-items-center rounded-full bg-card shadow-soft sm:size-14">
+                    <Icon className="size-5 text-primary sm:size-6" aria-hidden="true" />
                   </span>
                   <span className="text-xs font-semibold text-foreground">{cat.name}</span>
                 </button>

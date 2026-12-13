@@ -87,6 +87,7 @@
 
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
   body {
@@ -94,6 +95,7 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
   }
 
   h1,
@@ -188,6 +190,7 @@
 }
 
 .nn-page-enter {
+  overflow-x: clip;
   animation: nn-page-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

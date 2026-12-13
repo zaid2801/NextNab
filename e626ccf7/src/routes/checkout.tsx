@@ -344,16 +344,16 @@ function CheckoutPage() {
           }
         />
       )}
-      <div className={`${container} py-10`}>
+      <div className={`${container} py-8 sm:py-10`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <ol className="flex items-center gap-3">
+          <ol className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Step done={!!address} active={!address} index={1} label="Address" />
-            <span className="h-px w-8 bg-border" aria-hidden="true" />
+            <span className="h-px w-4 bg-border sm:w-8" aria-hidden="true" />
             <Step done={false} active={!!address} index={2} label="Payment" />
-            <span className="h-px w-8 bg-border" aria-hidden="true" />
+            <span className="h-px w-4 bg-border sm:w-8" aria-hidden="true" />
             <Step done={false} active={false} index={3} label="Review" />
           </ol>
-          <span className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card px-4 py-2 text-sm font-bold shadow-soft">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card px-3.5 py-2 text-xs font-bold shadow-soft sm:px-4 sm:text-sm">
             <ShieldCheck className="size-4 text-[#006c49]" aria-hidden="true" /> 256-bit SSL Secured
             Checkout
           </span>
@@ -369,8 +369,8 @@ function CheckoutPage() {
             </Link>
           </div>
         ) : (
-          <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_400px]">
-            <div className="space-y-6">
+          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="min-w-0 space-y-6">
               <section className="rounded-3xl border border-border/60 bg-card p-6 shadow-soft">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="inline-flex items-center gap-2 font-display text-lg font-extrabold">

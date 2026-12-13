@@ -6,7 +6,7 @@ const swatches = ["bg-accent", "bg-[#f3e6d4]", "bg-[#d9f2e4]", "bg-[#f8dcdc]"];
 /** Decorative app preview shown beside the hero copy. */
 export function PhoneMockup() {
   return (
-    <div className="relative mx-auto w-full max-w-[320px]">
+    <div className="relative mx-auto w-full max-w-[280px] sm:max-w-[320px]">
       <div className="rounded-[2.75rem] border-[10px] border-ink bg-card p-3 shadow-[0_30px_70px_-20px_rgb(83_0_183/0.4)]">
         <div className="mx-auto mb-3 h-1.5 w-20 rounded-full bg-ink/80" />
 

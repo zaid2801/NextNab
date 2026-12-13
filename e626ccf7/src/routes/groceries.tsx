@@ -147,17 +147,17 @@ function GroceriesPage() {
           <Link
             to="/cart"
             aria-label={`Open cart, ${count} items`}
-            className="absolute right-5 top-5 grid size-14 place-items-center rounded-full bg-card text-primary shadow-card transition-transform hover:scale-105"
+            className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-card text-primary shadow-card transition-transform hover:scale-105 sm:right-5 sm:top-5 sm:size-14"
           >
-            <ShoppingCart className="size-6" aria-hidden="true" />
+            <ShoppingCart className="size-5 sm:size-6" aria-hidden="true" />
             {count > 0 && (
-              <span className="absolute -right-1 -top-1 grid min-w-6 place-items-center rounded-full bg-destructive px-1.5 text-xs font-bold text-destructive-foreground">
+              <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground sm:min-w-6 sm:text-xs">
                 {count}
               </span>
             )}
           </Link>
 
-          <div className="relative flex min-h-[320px] flex-col items-start justify-center gap-4 p-8 sm:min-h-[380px] sm:p-12 lg:min-h-[440px]">
+          <div className="relative flex min-h-[280px] flex-col items-start justify-center gap-3.5 p-6 pr-16 sm:min-h-[380px] sm:gap-4 sm:p-10 sm:pr-20 lg:min-h-[440px] lg:p-12">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#6ffbbe] px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#00432b]">
               <Zap className="size-3.5" aria-hidden="true" /> Lightning fast
             </span>
@@ -176,8 +176,6 @@ function GroceriesPage() {
           </div>
         </div>
       </section>
-
-      
 
       <section id="deals" className={`${container} scroll-mt-32 py-10`}>
         <div className="flex items-center justify-between gap-3">
@@ -217,7 +215,7 @@ function GroceriesPage() {
               : "No active deals in this category right now. Tap View All to browse everything."}
           </p>
         ) : (
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visible.map((product) => {
               const line = lines.find((item) => item.product_id === product.id);
               return (

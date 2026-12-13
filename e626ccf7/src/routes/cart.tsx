@@ -56,7 +56,7 @@ function CartPage() {
   return (
     <PageShell>
       <div className={`${container} py-10`}>
-        <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
           Your Cart
         </h1>
         <p className="mt-2 text-muted-foreground">Review your items before checkout.</p>
@@ -71,15 +71,17 @@ function CartPage() {
             </Link>
           </div>
         ) : (
-          <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_380px]">
-            <div>
-              <div className="flex items-center gap-4 rounded-2xl bg-secondary p-5">
-                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-brand">
-                  <Truck className="size-6" aria-hidden="true" />
+          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0">
+              <div className="flex items-center gap-4 rounded-2xl bg-secondary p-4 sm:p-5">
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-brand sm:size-12">
+                  <Truck className="size-5 sm:size-6" aria-hidden="true" />
                 </span>
-                <div>
-                  <p className="font-display text-lg font-extrabold">20-Min Delivery</p>
-                  <p className="text-sm text-muted-foreground">
+                <div className="min-w-0">
+                  <p className="font-display text-base font-extrabold sm:text-lg">
+                    20-Min Delivery
+                  </p>
+                  <p className="text-xs text-muted-foreground sm:text-sm">
                     To your doorstep. Track your order in real-time.
                   </p>
                 </div>
@@ -87,8 +89,11 @@ function CartPage() {
 
               <ul className="mt-4 divide-y divide-border rounded-2xl border border-border/60 bg-card shadow-soft">
                 {lines.map((line) => (
-                  <li key={line.id} className="flex items-center gap-4 p-5">
-                    <div className="size-20 shrink-0 overflow-hidden rounded-xl bg-secondary">
+                  <li
+                    key={line.id}
+                    className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-4 sm:p-5"
+                  >
+                    <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-secondary sm:size-20">
                       {line.product?.image_url && (
                         <img
                           src={line.product.image_url}
@@ -101,14 +106,14 @@ function CartPage() {
                       <p className="truncate font-display text-base font-bold">
                         {line.product?.name}
                       </p>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="truncate text-sm text-muted-foreground">
                         {line.product?.short_description ?? line.product?.unit}
                       </p>
                       <p className="mt-1 font-display text-sm font-extrabold text-primary">
                         {inr(line.product?.price ?? 0)}
                       </p>
                     </div>
-                    <div className="flex flex-col items-end gap-3">
+                    <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:flex-col sm:items-end">
                       <QuantityStepper
                         quantity={line.quantity}
                         disabled={setQuantity.isPending}

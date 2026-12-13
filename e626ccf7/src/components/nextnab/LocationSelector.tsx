@@ -25,18 +25,21 @@ export function LocationSelector({ className }: { className?: string }) {
   }, [open]);
 
   return (
-    <div ref={ref} className={cn("relative", className)}>
+    <div ref={ref} className={cn("relative min-w-0", className)}>
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Delivery location: ${label}`}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-sm font-semibold text-accent-foreground transition-colors hover:bg-brand-light"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-foreground transition-colors hover:bg-brand-light sm:px-3 sm:text-sm"
       >
-        <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
-        <span className="max-w-[36vw] truncate sm:max-w-none">{label}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <MapPin className="size-3.5 shrink-0 text-primary sm:size-4" aria-hidden="true" />
+        <span className="max-w-[115px] truncate sm:max-w-[180px] lg:max-w-[220px]">{label}</span>
+        <ChevronDown
+          className="size-3.5 shrink-0 text-muted-foreground sm:size-4"
+          aria-hidden="true"
+        />
       </button>
 
       {open && (

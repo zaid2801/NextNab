@@ -28,19 +28,19 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 backdrop-blur-xl">
-      <div className={`${container} flex h-16 items-center justify-between gap-4`}>
-        <div className="flex shrink-0 items-center gap-2">
-          <Logo />
-          <span className="hidden h-6 w-px bg-border sm:block" />
-          <LocationSelector className="inline-flex" />
+      <div className={`${container} flex h-16 items-center justify-between gap-2 sm:gap-4`}>
+        <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial">
+          <Logo className="shrink-0" />
+          <span className="hidden h-6 w-px shrink-0 bg-border sm:block" />
+          <LocationSelector className="inline-flex min-w-0" />
         </div>
 
-        <nav aria-label="Main" className="hidden min-w-0 items-center gap-1 xl:flex">
+        <nav aria-label="Main" className="hidden min-w-0 items-center gap-0.5 lg:flex xl:gap-1">
           {visibleLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
-              className="rounded-full px-3.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground xl:px-3.5"
               activeProps={{ className: "bg-secondary text-foreground" }}
             >
               {link.label}
@@ -48,7 +48,7 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {user && (
             <span className="hidden sm:block">
               <NotificationsBell />
@@ -68,7 +68,7 @@ export function Navbar() {
           </Link>
 
           {user ? (
-            <div className="hidden items-center gap-1 lg:flex">
+            <div className="hidden items-center gap-1 md:flex">
               <Link
                 to="/orders"
                 aria-label="Orders"
@@ -118,7 +118,7 @@ export function Navbar() {
               </button>
             </div>
           ) : (
-            <Link to="/login" className="hidden lg:block">
+            <Link to="/login" className="hidden md:block">
               <Button size="sm">Login / Sign up</Button>
             </Link>
           )}
@@ -127,7 +127,7 @@ export function Navbar() {
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
-            className="grid size-10 place-items-center rounded-xl border border-border bg-card text-foreground xl:hidden"
+            className="grid size-10 place-items-center rounded-xl border border-border bg-card text-foreground lg:hidden"
           >
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
@@ -135,7 +135,7 @@ export function Navbar() {
       </div>
 
       {open && (
-        <div className="border-t border-border/60 bg-background xl:hidden">
+        <div className="border-t border-border/60 bg-background lg:hidden">
           <div className={`${container} flex flex-col gap-1 py-3`}>
             {visibleLinks.map((link) => (
               <Link
@@ -149,7 +149,7 @@ export function Navbar() {
               </Link>
             ))}
             {user ? (
-              <>
+              <div className="flex flex-col gap-1 md:hidden">
                 <Link
                   to="/orders"
                   onClick={() => setOpen(false)}
@@ -191,9 +191,9 @@ export function Navbar() {
                 >
                   <LogOut className="size-4" /> Sign out
                 </Button>
-              </>
+              </div>
             ) : (
-              <Link to="/login" onClick={() => setOpen(false)} className="mt-2">
+              <Link to="/login" onClick={() => setOpen(false)} className="mt-2 md:hidden">
                 <Button className="w-full">
                   <User className="size-4" /> Login / Sign up
                 </Button>

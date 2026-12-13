@@ -163,7 +163,7 @@ function OrderDetailPage() {
           </p>
         </div>
 
-        <div className="mx-auto mt-8 flex max-w-2xl items-center justify-between gap-4 rounded-2xl bg-accent/70 p-5">
+        <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-between gap-4 rounded-2xl bg-accent/70 p-4 sm:p-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-primary">
               {delivered ? "Delivered" : "Estimated Delivery"}
@@ -176,12 +176,12 @@ function OrderDetailPage() {
                   : `Arriving in ${order.eta_minutes} minutes`}
             </p>
           </div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-bold text-primary shadow-soft">
+          <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-bold text-primary shadow-soft">
             <Bike className="size-4" aria-hidden="true" /> High Velocity
           </span>
         </div>
 
-        <div className="mx-auto mt-8 grid max-w-5xl gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="mx-auto mt-8 grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
           <section
             id="track"
             className="scroll-mt-24 rounded-3xl border border-border/60 bg-card p-6 shadow-soft"
