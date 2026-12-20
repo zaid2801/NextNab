@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarCheck,
+  Check,
   ClipboardList,
   Download,
   Headphones,
@@ -109,6 +110,10 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 
 const DAY_OPTIONS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const PAGE_SIZE = 8;
+const PRODUCT_IMAGE_RATIO_LABEL = "1:1 Square";
+const PRODUCT_IMAGE_RECOMMENDED_SIZE = "800 × 800 px";
+const INVENTORY_GRID_COLS =
+  "md:grid md:min-w-[55.5rem] md:grid-cols-[minmax(12rem,2fr)_7rem_5rem_8.5rem_5rem_16.5rem] md:items-center md:gap-3";
 
 function initials(name: string): string {
   return name
@@ -292,7 +297,7 @@ function InvStat({
 }
 
 function StockLevel({ stock }: { stock: number }) {
-  const tone = stock === 0 ? "out" : stock <= 10 ? "low" : "in";
+  const tone = stock <= 0 ? "out" : stock <= 10 ? "low" : "in";
   const pct = Math.max(4, Math.min(100, Math.round((stock / 60) * 100)));
   return (
     <div>
@@ -403,11 +408,13 @@ function ProductForm({
   storeId,
   categories,
   product,
+  existingProducts = [],
   onDone,
 }: {
   storeId: string;
   categories: ProductCategory[];
   product?: Product;
+  existingProducts?: Product[];
   onDone: () => void;
 }) {
   const { user } = useAuth();
@@ -422,15 +429,49 @@ function ProductForm({
   const [stock, setStock] = useState(product ? String(product.stock) : "0");
   const [categoryId, setCategoryId] = useState(product?.category_id ?? "");
   const [imageUrl, setImageUrl] = useState(product?.image_url ?? "");
+  const [imageMeta, setImageMeta] = useState<{ width: number; height: number } | null>(null);
   const [shortDescription, setShortDescription] = useState(product?.short_description ?? "");
+  const [mergeExisting, setMergeExisting] = useState(true);
 
   const busy = create.isPending || update.isPending || upload.isPending;
 
+  const trimmedName = name.trim().toLowerCase();
+  const trimmedUnit = (unit.trim() || "1 pc").toLowerCase();
+  const existingMatch =
+    !product && trimmedName
+      ? (existingProducts.find(
+          (item) =>
+            item.name.trim().toLowerCase() === trimmedName &&
+            item.unit.trim().toLowerCase() === trimmedUnit,
+        ) ?? existingProducts.find((item) => item.name.trim().toLowerCase() === trimmedName))
+      : undefined;
+
+  function readImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
   async function handleImage(file: File | undefined) {
     if (!file || !user) return;
+    const objectUrl = URL.createObjectURL(file);
+    const dims = await readImageDimensions(objectUrl);
+    URL.revokeObjectURL(objectUrl);
+    setImageMeta(dims);
+    if (dims && Math.abs(dims.width / dims.height - 1) > 0.05) {
+      toast.warning(
+        `Image is ${dims.width} × ${dims.height} px. Recommended ${PRODUCT_IMAGE_RATIO_LABEL} (${PRODUCT_IMAGE_RECOMMENDED_SIZE}) so it aligns cleanly without cropping.`,
+      );
+    }
     const url = await upload.mutateAsync({ userId: user.id, file });
     setImageUrl(url);
   }
+
+  const imageNeedsRatioWarning =
+    imageMeta != null && Math.abs(imageMeta.width / imageMeta.height - 1) > 0.05;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -457,10 +498,30 @@ function ProductForm({
     if (product) {
       const { store_id: _ignored, ...patch } = draft;
       update.mutate({ id: product.id, patch }, { onSuccess: onDone });
+    } else if (existingMatch && mergeExisting) {
+      update.mutate(
+        {
+          id: existingMatch.id,
+          patch: {
+            mrp: draft.mrp,
+            price: draft.price,
+            stock: Math.max(0, existingMatch.stock) + draft.stock,
+            category_id: draft.category_id ?? existingMatch.category_id,
+            image_url: draft.image_url ?? existingMatch.image_url,
+            short_description: draft.short_description ?? existingMatch.short_description,
+            is_live: true,
+          },
+        },
+        { onSuccess: onDone },
+      );
     } else {
       create.mutate(draft, { onSuccess: onDone });
     }
   }
+
+  const parsedFormStock = Number(stock);
+  const addedStockCount =
+    Number.isFinite(parsedFormStock) && parsedFormStock >= 0 ? Math.round(parsedFormStock) : 0;
 
   return (
     <form
@@ -541,27 +602,100 @@ function ProductForm({
         />
       </Field>
 
-      <Field label="Product image" hint="Upload a photo, or paste an image URL below.">
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="file"
-            accept="image/*"
-            disabled={!user || upload.isPending}
-            onChange={(e) => void handleImage(e.target.files?.[0])}
-            className="text-sm text-muted-foreground file:mr-3 file:rounded-full file:border-0 file:bg-accent file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary"
-          />
-          {upload.isPending && <span className="text-xs text-muted-foreground">Uploading…</span>}
+      <Field
+        label="Product image"
+        hint={`Required ratio: ${PRODUCT_IMAGE_RATIO_LABEL} (Recommended: ${PRODUCT_IMAGE_RECOMMENDED_SIZE}, min 400 × 400 px · JPG, PNG, or WebP).`}
+      >
+        <div className="grid gap-4 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-start">
+          <div className="aspect-square w-28 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt={name || "Product preview"}
+                onLoad={(e) => {
+                  const { naturalWidth, naturalHeight } = e.currentTarget;
+                  if (naturalWidth > 0 && naturalHeight > 0) {
+                    setImageMeta({ width: naturalWidth, height: naturalHeight });
+                  }
+                }}
+                className="size-full object-cover object-center"
+              />
+            ) : (
+              <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-center text-muted-foreground">
+                <Package className="size-5 text-primary/70" aria-hidden="true" />
+                <span className="text-[11px] font-bold leading-tight">1:1 Square</span>
+                <span className="text-[10px]">800 × 800</span>
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                accept="image/*"
+                disabled={!user || upload.isPending}
+                onChange={(e) => void handleImage(e.target.files?.[0])}
+                className="max-w-full text-sm text-muted-foreground file:mr-3 file:rounded-full file:border-0 file:bg-accent file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary"
+              />
+              {upload.isPending && (
+                <span className="text-xs text-muted-foreground">Uploading…</span>
+              )}
+            </div>
+
+            <TextInput
+              value={imageUrl}
+              onChange={(e) => {
+                setImageUrl(e.target.value);
+                setImageMeta(null);
+              }}
+              placeholder="Or paste image URL (https://…)"
+            />
+
+            {imageMeta && (
+              <p
+                className={cn(
+                  "text-xs font-semibold",
+                  imageNeedsRatioWarning ? "text-amber-600" : "text-[#006c49]",
+                )}
+              >
+                {imageNeedsRatioWarning
+                  ? `Detected ${imageMeta.width} × ${imageMeta.height} px (not 1:1). Please upload a ${PRODUCT_IMAGE_RATIO_LABEL} (${PRODUCT_IMAGE_RECOMMENDED_SIZE}) image to avoid center-cropping.`
+                  : `Detected ${imageMeta.width} × ${imageMeta.height} px (1:1 ratio looks great).`}
+              </p>
+            )}
+          </div>
         </div>
       </Field>
-      <TextInput
-        value={imageUrl}
-        onChange={(e) => setImageUrl(e.target.value)}
-        placeholder="https://…"
-      />
+
+      {existingMatch && (
+        <label className="flex items-start gap-2.5 rounded-2xl border border-brand/40 bg-accent/60 p-3 text-xs">
+          <input
+            type="checkbox"
+            checked={mergeExisting}
+            onChange={(e) => setMergeExisting(e.target.checked)}
+            className="mt-0.5 size-4 accent-primary"
+          />
+          <span>
+            <span className="block font-bold text-foreground">
+              Add stock to existing &ldquo;{existingMatch.name}&rdquo; ({existingMatch.unit})
+            </span>
+            <span className="text-muted-foreground">
+              Current stock: {existingMatch.stock} &rarr; Updated stock:{" "}
+              {Math.max(0, existingMatch.stock) + addedStockCount} units (uncheck to create a
+              separate listing).
+            </span>
+          </span>
+        </label>
+      )}
 
       <div className="flex gap-3">
         <Button type="submit" loading={busy}>
-          {product ? "Save changes" : "Add product"}
+          {product
+            ? "Save changes"
+            : existingMatch && mergeExisting
+              ? "Update existing stock"
+              : "Add product"}
         </Button>
         <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
           Cancel
@@ -587,6 +721,10 @@ function ProductRow({
   const [stock, setStock] = useState(String(product.stock));
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  useEffect(() => {
+    setStock(String(product.stock));
+  }, [product.stock]);
+
   if (editing) {
     return (
       <li className="py-4">
@@ -599,6 +737,13 @@ function ProductRow({
       </li>
     );
   }
+
+  const parsedStock = Number(stock);
+  const stockDirty =
+    stock.trim() !== "" &&
+    Number.isFinite(parsedStock) &&
+    parsedStock >= 0 &&
+    Math.round(parsedStock) !== product.stock;
 
   function commitStock() {
     const next = Number(stock);
@@ -616,20 +761,22 @@ function ProductRow({
     : "—";
 
   return (
-    <li className="grid gap-3 border-b border-border py-4 last:border-0 md:grid-cols-[minmax(0,2.2fr)_1fr_auto_minmax(0,1.3fr)_auto_auto] md:items-center">
+    <li className={cn("grid gap-3 border-b border-border py-4 last:border-0", INVENTORY_GRID_COLS)}>
       <div className="flex min-w-0 items-center gap-3">
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt=""
-            className="size-11 shrink-0 rounded-xl object-cover"
-            loading="lazy"
-          />
-        ) : (
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground">
-            <Package className="size-5" aria-hidden="true" />
-          </span>
-        )}
+        <span className="aspect-square size-12 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-secondary">
+          {product.image_url ? (
+            <img
+              src={product.image_url}
+              alt=""
+              className="size-full object-cover object-center"
+              loading="lazy"
+            />
+          ) : (
+            <span className="grid size-full place-items-center text-muted-foreground">
+              <Package className="size-5" aria-hidden="true" />
+            </span>
+          )}
+        </span>
         <div className="min-w-0">
           <p className="truncate text-sm font-bold">{product.name}</p>
           <p className="truncate text-xs text-muted-foreground">
@@ -638,34 +785,54 @@ function ProductRow({
         </div>
       </div>
 
-      <p className="text-sm text-muted-foreground">{categoryName}</p>
+      <p className="truncate text-sm text-muted-foreground">{categoryName}</p>
 
-      <p className="text-sm font-bold">{inr(product.price)}</p>
+      <p className="text-sm font-bold tabular-nums">{inr(product.price)}</p>
 
       <StockLevel stock={product.stock} />
 
       <span
         className={cn(
-          "justify-self-start rounded-full px-3 py-1 text-xs font-bold md:justify-self-auto",
+          "justify-self-start rounded-full px-3 py-1 text-xs font-bold",
           product.is_live ? "bg-[#d9f2e4] text-[#006c49]" : "bg-secondary text-muted-foreground",
         )}
       >
         {product.is_live ? "Live" : "Hidden"}
       </span>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-          Stock
+      <div className="flex flex-wrap items-center gap-1.5 md:flex-nowrap">
+        <label className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+          <span className="md:sr-only">Stock</span>
           <input
             type="number"
             min="0"
             value={stock}
             onChange={(e) => setStock(e.target.value)}
             onBlur={commitStock}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitStock();
+                e.currentTarget.blur();
+              }
+            }}
             disabled={update.isPending}
-            className="h-9 w-20 rounded-xl border border-border bg-surface-low px-2 text-sm outline-none focus:border-brand"
+            aria-label={`Stock for ${product.name}`}
+            className="h-9 w-16 rounded-xl border border-border bg-surface-low px-2 text-sm tabular-nums outline-none focus:border-brand"
           />
         </label>
+        {stockDirty && (
+          <button
+            type="button"
+            disabled={update.isPending}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={commitStock}
+            aria-label={`Save stock for ${product.name}`}
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-brand transition-colors hover:bg-brand disabled:opacity-50"
+          >
+            <Check className="size-4" aria-hidden="true" />
+          </button>
+        )}
         <Button
           size="sm"
           variant={product.is_live ? "outline" : "primary"}
@@ -1006,7 +1173,7 @@ function MerchantDashboard() {
   const activeDeliveries = orderList.filter(
     (order) => order.status === "partner_assigned" || order.status === "out_for_delivery",
   );
-  const outOfStock = productList.filter((product) => product.stock === 0);
+  const outOfStock = productList.filter((product) => product.stock <= 0);
   const lowStock = productList
     .filter((product) => product.stock > 0 && product.stock <= 10)
     .sort((a, b) => a.stock - b.stock);
@@ -1295,6 +1462,7 @@ function MerchantDashboard() {
                     <ProductForm
                       storeId={shop.id}
                       categories={categoryList}
+                      existingProducts={productList}
                       onDone={() => setAdding(false)}
                     />
                   )}
@@ -1364,24 +1532,31 @@ function MerchantDashboard() {
                     </p>
                   ) : (
                     <>
-                      <div className="mt-4 hidden gap-3 border-b border-border pb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground md:grid md:grid-cols-[minmax(0,2.2fr)_1fr_auto_minmax(0,1.3fr)_auto_auto]">
-                        <span>Product details</span>
-                        <span>Category</span>
-                        <span>Price</span>
-                        <span>Stock level</span>
-                        <span>Status</span>
-                        <span>Actions</span>
+                      <div className="mt-4 overflow-x-auto">
+                        <div
+                          className={cn(
+                            "hidden border-b border-border pb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground",
+                            INVENTORY_GRID_COLS,
+                          )}
+                        >
+                          <span>Product details</span>
+                          <span>Category</span>
+                          <span>Price</span>
+                          <span>Stock level</span>
+                          <span>Status</span>
+                          <span>Actions</span>
+                        </div>
+                        <ul>
+                          {pageProducts.map((product) => (
+                            <ProductRow
+                              key={product.id}
+                              product={product}
+                              categories={categoryList}
+                              storeId={shop.id}
+                            />
+                          ))}
+                        </ul>
                       </div>
-                      <ul>
-                        {pageProducts.map((product) => (
-                          <ProductRow
-                            key={product.id}
-                            product={product}
-                            categories={categoryList}
-                            storeId={shop.id}
-                          />
-                        ))}
-                      </ul>
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
                         <p>
                           Showing {(safePage - 1) * PAGE_SIZE + 1}–

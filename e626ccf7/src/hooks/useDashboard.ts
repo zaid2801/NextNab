@@ -41,6 +41,7 @@ export function useStoreProducts(storeId: string | undefined) {
   return useQuery({
     queryKey: ["store-products", storeId],
     enabled: !!storeId,
+    staleTime: 0,
     queryFn: async (): Promise<Product[]> => {
       const { data, error } = await supabase
         .from("products")
@@ -142,11 +143,20 @@ export function useToggleProductLive() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, isLive }: { id: string; isLive: boolean }) => {
-      const { error } = await supabase.from("products").update({ is_live: isLive }).eq("id", id);
+      const { data, error } = await supabase
+        .from("products")
+        .update({ is_live: isLive })
+        .eq("id", id)
+        .select("id")
+        .maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("Could not update product visibility");
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["store-products"] });
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["store-products-live"] });
+      void queryClient.invalidateQueries({ queryKey: ["product"] });
       toast.success("Product updated");
     },
     onError: (error: Error) => toast.error(error.message),
@@ -198,6 +208,8 @@ export function useCreateProduct() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["store-products"] });
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["store-products-live"] });
+      void queryClient.invalidateQueries({ queryKey: ["product"] });
       toast.success("Product added");
     },
     onError: (error: Error) => toast.error(error.message),
@@ -210,12 +222,20 @@ export function useUpdateProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: ProductPatch }) => {
-      const { error } = await supabase.from("products").update(patch).eq("id", id);
+      const { data, error } = await supabase
+        .from("products")
+        .update(patch)
+        .eq("id", id)
+        .select("id")
+        .maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("Could not update stock — please refresh and try again.");
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["store-products"] });
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["store-products-live"] });
+      void queryClient.invalidateQueries({ queryKey: ["product"] });
       toast.success("Product saved");
     },
     onError: (error: Error) => toast.error(error.message),
@@ -232,6 +252,8 @@ export function useDeleteProduct() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["store-products"] });
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["store-products-live"] });
+      void queryClient.invalidateQueries({ queryKey: ["product"] });
       toast.success("Product removed");
     },
     onError: (error: Error) => toast.error(error.message),

@@ -41,14 +41,14 @@ export function ProductCard({
       <Link
         to="/product/$slug"
         params={{ slug: product.slug }}
-        className="block aspect-square overflow-hidden rounded-xl bg-secondary"
+        className="block aspect-square w-full overflow-hidden rounded-xl bg-secondary"
       >
         {product.image_url ? (
           <img
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className="size-full object-cover transition-transform duration-500 hover:scale-105"
+            className="size-full object-cover object-center transition-transform duration-500 hover:scale-105"
           />
         ) : (
           <div className="grid size-full place-items-center font-display text-3xl font-bold text-muted-foreground/40">
@@ -60,7 +60,7 @@ export function ProductCard({
       <Link
         to="/product/$slug"
         params={{ slug: product.slug }}
-        className="mt-3 line-clamp-2 font-display text-sm font-bold leading-snug hover:text-primary"
+        className="mt-3 line-clamp-2 min-h-[2.5rem] font-display text-sm font-bold leading-snug hover:text-primary"
       >
         {product.name}
       </Link>
