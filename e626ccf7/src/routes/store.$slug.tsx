@@ -14,7 +14,7 @@ import { useStore, useStoreProductsLive } from "@/hooks/useCatalog";
 import { useCart } from "@/hooks/useCart";
 import { useLocation } from "@/hooks/useLocation";
 import { card, container } from "@/lib/design-system";
-import { distanceKm, formatKm, isStoreOpen } from "@/lib/stores";
+import { distanceKm, formatKm, isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 const title = "Store — NextNab Latur";
@@ -41,6 +41,7 @@ function StorePage() {
   const [search, setSearch] = useState("");
   const products = useStoreProductsLive(store.data?.id, search || undefined);
   const { lines, addItem, setQuantity } = useCart();
+  const now = useNowTick();
   const busy = addItem.isPending || setQuantity.isPending;
 
   if (store.isLoading) {
@@ -82,7 +83,7 @@ function StorePage() {
     );
   }
 
-  const open = isStoreOpen(shop);
+  const open = isStoreOpen(shop, now);
   const km = distanceKm(
     reference?.latitude ?? null,
     reference?.longitude ?? null,
@@ -143,6 +144,11 @@ function StorePage() {
         </header>
 
         <section className="mt-8" aria-labelledby="store-products-heading">
+          {!open && (
+            <div className="mb-5 rounded-2xl border border-border bg-secondary px-4 py-3 text-sm font-semibold text-foreground">
+              This store is currently closed and not accepting orders right now.
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="store-products-heading" className="font-display text-xl font-extrabold">
               Products
@@ -195,6 +201,7 @@ function StorePage() {
                     product={product}
                     quantity={line?.quantity ?? 0}
                     busy={busy}
+                    storeClosed={!open}
                     onAdd={() => addItem.mutate({ productId: product.id })}
                     onQuantityChange={(next) =>
                       line && setQuantity.mutate({ itemId: line.id, quantity: next })

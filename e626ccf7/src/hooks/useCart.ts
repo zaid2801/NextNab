@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
-import type { CartLine } from "@/types";
+import type { CartLine, ProductStoreSummary } from "@/types";
 import { summarise } from "@/lib/cart-math";
+import { isStoreOpen } from "@/lib/stores";
 
 async function ensureCart(userId: string): Promise<string> {
   const { data, error } = await supabase
@@ -44,6 +45,21 @@ export function useCart() {
   const addItem = useMutation({
     mutationFn: async ({ productId, quantity = 1 }: { productId: string; quantity?: number }) => {
       if (!userId) throw new Error("Pehle login karo, phir items cart me add karo");
+      const { data: prod, error: prodError } = await supabase
+        .from("products")
+        .select(
+          "id, is_live, stock, store:stores(id, name, slug, is_online, is_live, opening_time, closing_time, open_days)",
+        )
+        .eq("id", productId)
+        .maybeSingle();
+      if (prodError) throw prodError;
+      const store = (prod as { store?: ProductStoreSummary | null } | null)?.store ?? null;
+      if (!prod?.is_live || !isStoreOpen(store)) {
+        void queryClient.invalidateQueries({ queryKey: ["stores"] });
+        void queryClient.invalidateQueries({ queryKey: ["store"] });
+        void queryClient.invalidateQueries({ queryKey: ["products"] });
+        throw new Error("This store is currently closed");
+      }
       const cartId = await ensureCart(userId);
       const existing = lines.find((line) => line.product_id === productId);
       if (existing) {

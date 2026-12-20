@@ -116,11 +116,22 @@ export function useToggleStoreOnline() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, isOnline }: { id: string; isOnline: boolean }) => {
-      const { error } = await supabase.from("stores").update({ is_online: isOnline }).eq("id", id);
+      const { data, error } = await supabase
+        .from("stores")
+        .update({ is_online: isOnline })
+        .eq("id", id)
+        .select("id, is_online")
+        .maybeSingle();
       if (error) throw error;
+      if (!data) {
+        throw new Error("Could not update store status — please refresh and try again.");
+      }
     },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["my-store"] });
+      void queryClient.invalidateQueries({ queryKey: ["stores"] });
+      void queryClient.invalidateQueries({ queryKey: ["store"] });
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
       toast.success(variables.isOnline ? "Store is now open" : "Store is now closed");
     },
     onError: (error: Error) => toast.error(error.message),
@@ -249,6 +260,8 @@ export function useUpdateStoreProfile() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["my-store"] });
       void queryClient.invalidateQueries({ queryKey: ["stores"] });
+      void queryClient.invalidateQueries({ queryKey: ["store"] });
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
       toast.success("Store profile saved");
     },
     onError: (error: Error) => toast.error(error.message),

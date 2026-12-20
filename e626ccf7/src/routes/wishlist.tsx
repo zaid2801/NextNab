@@ -6,10 +6,12 @@ import { QuantityStepper } from "@/components/nextnab/QuantityStepper";
 import { WishlistButton } from "@/components/nextnab/WishlistButton";
 import { EmptyState, ErrorState, LoadingState } from "@/components/nextnab/States";
 import { useWishlist } from "@/hooks/useWishlist";
+import { useStores } from "@/hooks/useCatalog";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { card, container } from "@/lib/design-system";
 import { inr } from "@/lib/format";
+import { isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 const title = "Your Wishlist — NextNab";
@@ -32,6 +34,8 @@ export const Route = createFileRoute("/wishlist")({
 function WishlistPage() {
   const { user } = useAuth();
   const { entries, isLoading, isError, refetch } = useWishlist();
+  const { data: stores = [] } = useStores();
+  const now = useNowTick();
   const { lines, addItem, setQuantity } = useCart();
   const busy = addItem.isPending || setQuantity.isPending;
 
@@ -86,6 +90,11 @@ function WishlistPage() {
               if (!product) return null;
               const line = lines.find((item) => item.product_id === product.id);
               const out = product.stock <= 0;
+              const productStore = product.store_id
+                ? stores.find((store) => store.id === product.store_id)
+                : undefined;
+              const storeClosed =
+                stores.length > 0 && (!productStore || !isStoreOpen(productStore, now));
               return (
                 <div key={entry.id} className={cn(card, "relative flex flex-col p-4")}>
                   <WishlistButton productId={product.id} className="absolute right-3 top-3 z-10" />
@@ -119,7 +128,11 @@ function WishlistPage() {
                     <span className="font-display text-base font-extrabold">
                       {inr(product.price)}
                     </span>
-                    {out ? (
+                    {storeClosed ? (
+                      <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+                        Store closed
+                      </span>
+                    ) : out ? (
                       <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                         Out of stock
                       </span>

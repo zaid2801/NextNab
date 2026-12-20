@@ -26,6 +26,7 @@ import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { container } from "@/lib/design-system";
 import { discountPercent } from "@/lib/format";
+import { isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 const title = "Groceries & Essentials — NextNab Latur";
@@ -103,6 +104,7 @@ function GroceriesPage() {
   const { data: products = [], isLoading, isError, refetch } = useProducts(category, "");
   const { user } = useAuth();
   const { lines, addItem, setQuantity, count } = useCart();
+  const now = useNowTick();
 
   const busy = addItem.isPending || setQuantity.isPending;
   const deals = products.filter((product) => discountPercent(product.mrp, product.price) > 0);
@@ -180,12 +182,14 @@ function GroceriesPage() {
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visible.map((product) => {
               const line = lines.find((item) => item.product_id === product.id);
+              const storeClosed = !product.store || !isStoreOpen(product.store, now);
               return (
                 <ProductCard
                   key={product.id}
                   product={product}
                   quantity={line?.quantity ?? 0}
                   busy={busy}
+                  storeClosed={storeClosed}
                   onAdd={() => addItem.mutate({ productId: product.id })}
                   onQuantityChange={(next) =>
                     line && setQuantity.mutate({ itemId: line.id, quantity: next })

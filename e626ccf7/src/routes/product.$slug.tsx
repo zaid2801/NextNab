@@ -21,6 +21,7 @@ import { useCart } from "@/hooks/useCart";
 import { useLocation } from "@/hooks/useLocation";
 import { container } from "@/lib/design-system";
 import { discountPercent, inr } from "@/lib/format";
+import { isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/product/$slug")({
@@ -88,6 +89,7 @@ function ProductDetail({ slug }: { slug: string }) {
   const { data: allProducts = [] } = useProducts();
   const { lines, addItem, setQuantity } = useCart();
   const { label } = useLocation();
+  const now = useNowTick();
   const [qty, setQty] = useState(1);
   const [tab, setTab] = useState<"description" | "info">("description");
 
@@ -97,6 +99,7 @@ function ProductDetail({ slug }: { slug: string }) {
   const off = discountPercent(product.mrp, product.price);
   const category = categories.find((cat) => cat.id === product.category_id);
   const inCart = line?.quantity ?? 0;
+  const storeClosed = !product.store || !isStoreOpen(product.store, now);
 
   const related = allProducts
     .filter((row) => row.id !== product.id)
@@ -214,7 +217,13 @@ function ProductDetail({ slug }: { slug: string }) {
                 </button>
               </div>
 
-              {product.stock <= 0 ? (
+              {storeClosed ? (
+                <span className="inline-flex h-12 flex-1 items-center justify-center rounded-full bg-secondary px-4 text-sm font-semibold text-muted-foreground">
+                  {product.store
+                    ? `${product.store.name} is currently closed`
+                    : "Store is currently closed"}
+                </span>
+              ) : product.stock <= 0 ? (
                 <span className="inline-flex h-12 flex-1 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-muted-foreground">
                   Out of stock
                 </span>
@@ -294,12 +303,14 @@ function ProductDetail({ slug }: { slug: string }) {
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {related.map((row) => {
                 const relatedLine = lines.find((item) => item.product_id === row.id);
+                const relatedClosed = !row.store || !isStoreOpen(row.store, now);
                 return (
                   <ProductCard
                     key={row.id}
                     product={row}
                     quantity={relatedLine?.quantity ?? 0}
                     busy={busy}
+                    storeClosed={relatedClosed}
                     onAdd={() => addItem.mutate({ productId: row.id })}
                     onQuantityChange={(next) =>
                       relatedLine && setQuantity.mutate({ itemId: relatedLine.id, quantity: next })

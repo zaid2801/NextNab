@@ -1,13 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useRealtimeInvalidation } from "./useRealtime";
 import type {
   Product,
   ProductCategory,
+  ProductWithStore,
   ProviderWithCategory,
   ServiceCategory,
   ServiceWithProvider,
   StoreWithCategory,
 } from "@/types";
+
+const STORE_SUMMARY_SELECT =
+  "id, name, slug, is_online, is_live, opening_time, closing_time, open_days";
+const LIVE_STORE_POLL_MS = 15_000;
 
 export function useProductCategories() {
   return useQuery({
@@ -24,14 +30,21 @@ export function useProductCategories() {
 }
 
 export function useProducts(categorySlug?: string, search?: string) {
+  useRealtimeInvalidation("products-stores", ["stores", "products"], ["products"]);
   return useQuery({
     queryKey: ["products", categorySlug ?? "all", search ?? ""],
-    queryFn: async (): Promise<Product[]> => {
-      let query = supabase.from("products").select("*").eq("is_live", true).order("name");
+    staleTime: 0,
+    refetchInterval: LIVE_STORE_POLL_MS,
+    queryFn: async (): Promise<ProductWithStore[]> => {
+      let query = supabase
+        .from("products")
+        .select(`*, store:stores(${STORE_SUMMARY_SELECT})`)
+        .eq("is_live", true)
+        .order("name");
       if (search) query = query.ilike("name", `%${search}%`);
       const { data, error } = await query;
       if (error) throw error;
-      let rows = data ?? [];
+      let rows = ((data ?? []) as ProductWithStore[]).filter((row) => row.store?.is_live === true);
       if (categorySlug && categorySlug !== "all") {
         const { data: cat } = await supabase
           .from("product_categories")
@@ -46,16 +59,19 @@ export function useProducts(categorySlug?: string, search?: string) {
 }
 
 export function useProduct(slug: string) {
+  useRealtimeInvalidation(`product-${slug}`, ["stores", "products"], ["product", "products"]);
   return useQuery({
     queryKey: ["product", slug],
-    queryFn: async (): Promise<Product | null> => {
+    staleTime: 0,
+    refetchInterval: LIVE_STORE_POLL_MS,
+    queryFn: async (): Promise<ProductWithStore | null> => {
       const { data, error } = await supabase
         .from("products")
-        .select("*")
+        .select(`*, store:stores(${STORE_SUMMARY_SELECT})`)
         .eq("slug", slug)
         .maybeSingle();
       if (error) throw error;
-      return data;
+      return (data as ProductWithStore | null) ?? null;
     },
   });
 }
@@ -106,8 +122,11 @@ export function useProvider(slug: string) {
 }
 
 export function useStores() {
+  useRealtimeInvalidation("stores-live", ["stores"], ["stores", "store", "products"]);
   return useQuery({
     queryKey: ["stores"],
+    staleTime: 0,
+    refetchInterval: LIVE_STORE_POLL_MS,
     queryFn: async (): Promise<StoreWithCategory[]> => {
       const { data, error } = await supabase
         .from("stores")
@@ -121,8 +140,11 @@ export function useStores() {
 }
 
 export function useStore(slug: string) {
+  useRealtimeInvalidation(`store-${slug}`, ["stores"], ["store", "stores", "products"]);
   return useQuery({
     queryKey: ["store", slug],
+    staleTime: 0,
+    refetchInterval: LIVE_STORE_POLL_MS,
     queryFn: async (): Promise<StoreWithCategory | null> => {
       const { data, error } = await supabase
         .from("stores")
@@ -139,6 +161,8 @@ export function useStoreProductsLive(storeId: string | undefined, search?: strin
   return useQuery({
     queryKey: ["store-products-live", storeId, search ?? ""],
     enabled: !!storeId,
+    staleTime: 0,
+    refetchInterval: LIVE_STORE_POLL_MS,
     queryFn: async (): Promise<Product[]> => {
       let query = supabase
         .from("products")

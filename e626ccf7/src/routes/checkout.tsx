@@ -39,6 +39,7 @@ import { clearPendingCheckout, stashPendingCheckout } from "@/lib/pending-checko
 import { container } from "@/lib/design-system";
 import { inr } from "@/lib/format";
 import { COD_HANDLING_FEE, summarise } from "@/lib/cart-math";
+import { isStoreOpen, useNowTick } from "@/lib/stores";
 import type { CartLine, PaymentMethod } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -106,7 +107,9 @@ function CheckoutPage() {
   const address = addresses.find((item) => item.id === addressId) ?? null;
   const codFee = method === "cod" ? COD_HANDLING_FEE : 0;
 
-  const { data: stores = [] } = useStores();
+  const { data: stores = [], isSuccess: storesLoaded } = useStores();
+  const now = useNowTick();
+  const storeMap = useMemo(() => new Map(stores.map((store) => [store.id, store])), [stores]);
   const storeNames = useMemo(() => {
     const map = new Map<string, string>();
     for (const store of stores) map.set(store.id, store.name);
@@ -126,6 +129,14 @@ function CheckoutPage() {
       bill: summarise(group, codFee),
     }));
   }, [lines, codFee, storeNames]);
+
+  const closedStores = useMemo(() => {
+    if (!storesLoaded) return [];
+    return storeGroups.filter((group) => {
+      const store = storeMap.get(group.storeId);
+      return !store || !isStoreOpen(store, now);
+    });
+  }, [storesLoaded, storeGroups, storeMap, now]);
 
   const bill = useMemo(
     () =>
@@ -185,6 +196,11 @@ function CheckoutPage() {
   }
 
   async function handlePlaceOrder() {
+    if (closedStores.length > 0) {
+      const names = closedStores.map((group) => group.storeName).join(", ");
+      toast.error(`${names} is currently closed. Remove those items or wait until it reopens.`);
+      return;
+    }
     if (!address) {
       toast.error("Add a delivery address first");
       return;
@@ -678,9 +694,19 @@ function CheckoutPage() {
                 )}
               </div>
 
+              {closedStores.length > 0 && (
+                <div className="relative mt-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs font-semibold text-destructive">
+                  {closedStores.map((group) => group.storeName).join(", ")} is currently closed.{" "}
+                  <Link to="/cart" className="underline">
+                    Update cart
+                  </Link>
+                </div>
+              )}
+
               <Button
                 size="lg"
                 className="relative mt-5 w-full"
+                disabled={closedStores.length > 0}
                 loading={placeOrder.isPending}
                 onClick={handlePlaceOrder}
               >

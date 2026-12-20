@@ -2,12 +2,13 @@ import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import type { Product, ProviderWithCategory, StoreWithCategory } from "@/types";
+import type { Product, ProductWithStore, ProviderWithCategory } from "@/types";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocation } from "@/hooks/useLocation";
 import { useStores } from "@/hooks/useCatalog";
+import { useRealtimeInvalidation } from "@/hooks/useRealtime";
 import { WishlistButton } from "@/components/nextnab/WishlistButton";
 import { QuantityStepper } from "@/components/nextnab/QuantityStepper";
 import { ProviderCard } from "@/components/nextnab/ProviderCard";
@@ -15,7 +16,7 @@ import { StoreCard } from "@/components/nextnab/StoreCard";
 import { ErrorState, LoadingState } from "@/components/nextnab/States";
 import { Button } from "@/components/nextnab/Button";
 import { card, container } from "@/lib/design-system";
-import { distanceKm } from "@/lib/stores";
+import { distanceKm, isStoreOpen, useNowTick } from "@/lib/stores";
 import { inr } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -34,18 +35,23 @@ export function SuggestedRail({ mode }: { mode: "grocery" | "services" }) {
 }
 
 function useSuggestedProducts() {
+  useRealtimeInvalidation("suggested-products-stores", ["stores", "products"], ["products"]);
   return useQuery({
     queryKey: ["products", "suggested"],
-    queryFn: async (): Promise<Product[]> => {
+    staleTime: 0,
+    refetchInterval: 15_000,
+    queryFn: async (): Promise<ProductWithStore[]> => {
       const { data, error } = await supabase
         .from("products")
-        .select("*")
+        .select(
+          "*, store:stores(id, name, slug, is_online, is_live, opening_time, closing_time, open_days)",
+        )
         .eq("is_live", true)
         .gt("stock", 0)
         .order("created_at", { ascending: false })
         .limit(12);
       if (error) throw error;
-      return (data ?? []) as Product[];
+      return ((data ?? []) as ProductWithStore[]).filter((row) => row.store?.is_live === true);
     },
   });
 }
@@ -54,6 +60,7 @@ function ProductRail() {
   const { user } = useAuth();
   const { lines, addItem, setQuantity } = useCart();
   const products = useSuggestedProducts();
+  const now = useNowTick();
 
   if (products.isLoading) {
     return <LoadingState label="Loading suggestions…" className="py-10" />;
@@ -90,12 +97,14 @@ function ProductRail() {
       <div className="-mx-4 mt-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
         {rows.map((product) => {
           const line = lines.find((item) => item.product_id === product.id);
+          const storeClosed = !product.store || !isStoreOpen(product.store, now);
           return (
             <SuggestedProductCard
               key={product.id}
               product={product}
               quantity={line?.quantity ?? 0}
               busy={busy}
+              storeClosed={storeClosed}
               onAdd={() => addItem.mutate({ productId: product.id })}
               onQuantityChange={(next) =>
                 line && setQuantity.mutate({ itemId: line.id, quantity: next })
@@ -112,12 +121,14 @@ function SuggestedProductCard({
   product,
   quantity,
   busy,
+  storeClosed = false,
   onAdd,
   onQuantityChange,
 }: {
   product: Product;
   quantity: number;
   busy: boolean;
+  storeClosed?: boolean;
   onAdd: () => void;
   onQuantityChange: (next: number) => void;
 }) {
@@ -153,7 +164,11 @@ function SuggestedProductCard({
       </Link>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="font-display text-sm font-extrabold">{inr(product.price)}</span>
-        {out ? (
+        {storeClosed ? (
+          <span className="rounded-full bg-secondary px-2 py-1 text-[10px] font-bold text-muted-foreground">
+            Closed
+          </span>
+        ) : out ? (
           <span className="rounded-full bg-secondary px-2 py-1 text-[10px] font-bold text-muted-foreground">
             Out of stock
           </span>

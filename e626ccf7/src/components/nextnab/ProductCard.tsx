@@ -11,6 +11,7 @@ export function ProductCard({
   onAdd,
   onQuantityChange,
   busy,
+  storeClosed = false,
   className,
 }: {
   product: Product;
@@ -18,6 +19,7 @@ export function ProductCard({
   onAdd: () => void;
   onQuantityChange: (next: number) => void;
   busy?: boolean;
+  storeClosed?: boolean;
   className?: string;
 }) {
   const off = discountPercent(product.mrp, product.price);
@@ -72,7 +74,11 @@ export function ProductCard({
           <p className="font-display text-base font-extrabold text-primary">{inr(product.price)}</p>
         </div>
 
-        {out ? (
+        {storeClosed ? (
+          <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+            Store closed
+          </span>
+        ) : out ? (
           <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold text-muted-foreground">
             Out of stock
           </span>

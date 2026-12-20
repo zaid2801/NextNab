@@ -14,9 +14,11 @@ import { QuantityStepper } from "@/components/nextnab/QuantityStepper";
 import { LoadingState } from "@/components/nextnab/States";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
+import { useStores } from "@/hooks/useCatalog";
 import { container } from "@/lib/design-system";
 import { inr } from "@/lib/format";
 import { FREE_DELIVERY_THRESHOLD } from "@/lib/cart-math";
+import { isStoreOpen, useNowTick } from "@/lib/stores";
 
 const title = "Your Cart — NextNab";
 const description = "Review your NextNab basket, update quantities and checkout in a few taps.";
@@ -38,6 +40,15 @@ export const Route = createFileRoute("/cart")({
 function CartPage() {
   const { user } = useAuth();
   const { lines, bill, isLoading, setQuantity, removeItem } = useCart();
+  const storesQuery = useStores();
+  const now = useNowTick();
+  const storeMap = new Map((storesQuery.data ?? []).map((store) => [store.id, store]));
+  const hasClosedItems =
+    storesQuery.isSuccess &&
+    lines.some((line) => {
+      const store = line.product?.store_id ? storeMap.get(line.product.store_id) : undefined;
+      return !store || !isStoreOpen(store, now);
+    });
 
   if (!user) {
     return (
@@ -87,48 +98,70 @@ function CartPage() {
                 </div>
               </div>
 
+              {hasClosedItems && (
+                <p className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
+                  One or more items in your cart are from a closed store. Remove them to check out
+                  now, or wait until the store reopens.
+                </p>
+              )}
+
               <ul className="mt-4 divide-y divide-border rounded-2xl border border-border/60 bg-card shadow-soft">
-                {lines.map((line) => (
-                  <li
-                    key={line.id}
-                    className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-4 sm:p-5"
-                  >
-                    <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-secondary sm:size-20">
-                      {line.product?.image_url && (
-                        <img
-                          src={line.product.image_url}
-                          alt={line.product.name}
-                          className="size-full object-cover"
+                {lines.map((line) => {
+                  const store = line.product?.store_id
+                    ? storeMap.get(line.product.store_id)
+                    : undefined;
+                  const lineClosed = storesQuery.isSuccess && (!store || !isStoreOpen(store, now));
+                  return (
+                    <li
+                      key={line.id}
+                      className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-4 sm:p-5"
+                    >
+                      <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-secondary sm:size-20">
+                        {line.product?.image_url && (
+                          <img
+                            src={line.product.image_url}
+                            alt={line.product.name}
+                            className="size-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-display text-base font-bold">
+                          {line.product?.name}
+                        </p>
+                        <p className="truncate text-sm text-muted-foreground">
+                          {line.product?.short_description ?? line.product?.unit}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <p className="font-display text-sm font-extrabold text-primary">
+                            {inr(line.product?.price ?? 0)}
+                          </p>
+                          {lineClosed && (
+                            <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">
+                              {store ? `${store.name} closed` : "Store closed"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:flex-col sm:items-end">
+                        <QuantityStepper
+                          quantity={line.quantity}
+                          disabled={setQuantity.isPending || lineClosed}
+                          onChange={(next) =>
+                            setQuantity.mutate({ itemId: line.id, quantity: next })
+                          }
                         />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-display text-base font-bold">
-                        {line.product?.name}
-                      </p>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {line.product?.short_description ?? line.product?.unit}
-                      </p>
-                      <p className="mt-1 font-display text-sm font-extrabold text-primary">
-                        {inr(line.product?.price ?? 0)}
-                      </p>
-                    </div>
-                    <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:flex-col sm:items-end">
-                      <QuantityStepper
-                        quantity={line.quantity}
-                        disabled={setQuantity.isPending}
-                        onChange={(next) => setQuantity.mutate({ itemId: line.id, quantity: next })}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeItem.mutate(line.id)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-destructive hover:underline"
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" /> Remove
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                        <button
+                          type="button"
+                          onClick={() => removeItem.mutate(line.id)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-destructive hover:underline"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" /> Remove
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 
@@ -178,11 +211,17 @@ function CartPage() {
                 </p>
               )}
 
-              <Link to="/checkout" className="relative mt-5 block">
-                <Button size="lg" className="w-full">
-                  Proceed to Checkout <ArrowRight className="size-4" aria-hidden="true" />
+              {hasClosedItems ? (
+                <Button size="lg" className="relative mt-5 w-full" disabled>
+                  Remove closed store items to checkout
                 </Button>
-              </Link>
+              ) : (
+                <Link to="/checkout" className="relative mt-5 block">
+                  <Button size="lg" className="w-full">
+                    Proceed to Checkout <ArrowRight className="size-4" aria-hidden="true" />
+                  </Button>
+                </Link>
+              )}
 
               <div className="relative mt-4 space-y-2">
                 <p className="flex items-center gap-2.5 rounded-xl bg-background px-3 py-2.5 text-xs font-semibold text-muted-foreground">

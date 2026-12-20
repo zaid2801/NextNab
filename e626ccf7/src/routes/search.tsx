@@ -15,6 +15,7 @@ import { ModeSwitch, type HomeMode } from "@/components/nextnab/home/ModeSwitch"
 import { useProducts, useProviders, useServices, useStores } from "@/hooks/useCatalog";
 import { useCart } from "@/hooks/useCart";
 import { container } from "@/lib/design-system";
+import { isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 const title = "Search — NextNab Latur";
@@ -103,6 +104,7 @@ function GroceryResults({ term }: { term: string }) {
   const products = useProducts(undefined, term);
   const stores = useStores();
   const { lines, addItem, setQuantity } = useCart();
+  const now = useNowTick();
   const busy = addItem.isPending || setQuantity.isPending;
 
   const matchedStores = (stores.data ?? []).filter((store) =>
@@ -171,12 +173,14 @@ function GroceryResults({ term }: { term: string }) {
           <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {rows.map((product) => {
               const line = lines.find((item) => item.product_id === product.id);
+              const storeClosed = !product.store || !isStoreOpen(product.store, now);
               return (
                 <ProductCard
                   key={product.id}
                   product={product}
                   quantity={line?.quantity ?? 0}
                   busy={busy}
+                  storeClosed={storeClosed}
                   onAdd={() => addItem.mutate({ productId: product.id })}
                   onQuantityChange={(next) =>
                     line && setQuantity.mutate({ itemId: line.id, quantity: next })

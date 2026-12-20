@@ -1,9 +1,18 @@
+import { useEffect, useState } from "react";
 import type { Store } from "@/types";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function isStoreOpen(store: Store, now: Date = new Date()): boolean {
-  if (!store.is_online || !store.is_live) return false;
+export type StoreOpenFields = Pick<
+  Store,
+  "is_online" | "is_live" | "open_days" | "opening_time" | "closing_time"
+>;
+
+export function isStoreOpen(
+  store: StoreOpenFields | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!store || !store.is_online || !store.is_live) return false;
   const today = DAY_NAMES[now.getDay()];
   if (!today || !store.open_days.includes(today)) return false;
   if (!store.opening_time || !store.closing_time) return true;
@@ -14,7 +23,21 @@ export function isStoreOpen(store: Store, now: Date = new Date()): boolean {
   const current = now.getHours() * 60 + now.getMinutes();
   const open = minutes(store.opening_time);
   const close = minutes(store.closing_time);
+  if (open === close) return false;
   return close > open ? current >= open && current < close : current >= open || current < close;
+}
+
+/**
+ * Re-renders consumers on an interval so schedule-based open/closed badges
+ * update automatically without needing a manual page refresh.
+ */
+export function useNowTick(intervalMs = 30_000): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), intervalMs);
+    return () => window.clearInterval(timer);
+  }, [intervalMs]);
+  return now;
 }
 
 export function distanceKm(

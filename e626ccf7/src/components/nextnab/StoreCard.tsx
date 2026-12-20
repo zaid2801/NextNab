@@ -3,12 +3,13 @@ import { Star, Store as StoreIcon } from "lucide-react";
 import type { StoreWithCategory } from "@/types";
 import { useLocation } from "@/hooks/useLocation";
 import { card } from "@/lib/design-system";
-import { distanceKm, formatKm, isStoreOpen } from "@/lib/stores";
+import { distanceKm, formatKm, isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 export function StoreCard({ store }: { store: StoreWithCategory }) {
   const { reference } = useLocation();
-  const open = isStoreOpen(store);
+  const now = useNowTick();
+  const open = isStoreOpen(store, now);
   const km = distanceKm(
     reference?.latitude ?? null,
     reference?.longitude ?? null,

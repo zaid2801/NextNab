@@ -28,6 +28,11 @@ export type BookingStatus = Enums<"booking_status">;
 export type PartnerType = Enums<"partner_type">;
 export type ApplicationStatus = Enums<"application_status">;
 
+export type ProductStoreSummary = Pick<
+  Store,
+  "id" | "name" | "slug" | "is_online" | "is_live" | "opening_time" | "closing_time" | "open_days"
+>;
+export type ProductWithStore = Product & { store?: ProductStoreSummary | null };
 export type CartLine = CartItem & { product: Product | null };
 export type ProviderWithCategory = ServiceProvider & { category: ServiceCategory | null };
 export type ProviderDetail = ProviderWithCategory & {
