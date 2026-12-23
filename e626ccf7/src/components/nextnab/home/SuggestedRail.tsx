@@ -44,14 +44,15 @@ function useSuggestedProducts() {
       const { data, error } = await supabase
         .from("products")
         .select(
-          "*, store:stores(id, name, slug, is_online, is_live, opening_time, closing_time, open_days)",
+          "*, store:stores!inner(id, name, slug, is_online, is_live, opening_time, closing_time, open_days)",
         )
         .eq("is_live", true)
+        .eq("store.is_live", true)
         .gt("stock", 0)
         .order("created_at", { ascending: false })
         .limit(12);
       if (error) throw error;
-      return ((data ?? []) as ProductWithStore[]).filter((row) => row.store?.is_live === true);
+      return (data ?? []) as ProductWithStore[];
     },
   });
 }

@@ -344,8 +344,8 @@ function StoresSection() {
           {
             header: "Status",
             render: (s) => (
-              <Badge tone={s.is_online && s.is_live ? "good" : "muted"}>
-                {s.is_online && s.is_live ? "Open" : "Closed"}
+              <Badge tone={!s.is_live ? "bad" : s.is_online ? "good" : "muted"}>
+                {!s.is_live ? "Unpublished" : s.is_online ? "Open" : "Closed"}
               </Badge>
             ),
           },
@@ -876,6 +876,9 @@ function ApplicationRow({ application }: { application: PartnerApplication }) {
   const details = [
     application.business_name ? `Shop: ${application.business_name}` : null,
     application.business_category ? `Category: ${application.business_category}` : null,
+    application.business_address ? `Address: ${application.business_address}` : null,
+    application.gstin ? `GSTIN: ${application.gstin}` : null,
+    application.license_number ? `Licence / Reg no.: ${application.license_number}` : null,
     application.service_category ? `Service: ${application.service_category}` : null,
     application.experience ? `Experience: ${application.experience}` : null,
     application.vehicle_type ? `Vehicle: ${application.vehicle_type}` : null,

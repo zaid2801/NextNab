@@ -38,6 +38,7 @@ import {
 import {
   BUSINESS_CATEGORIES,
   SERVICE_ROLES,
+  getShopDocumentConfig,
   isValidPhone,
   normalizeIndianPhone,
 } from "@/lib/partner-options";
@@ -85,21 +86,28 @@ type VehicleType = (typeof VEHICLE_OPTIONS)[number]["value"];
 
 const ID_TYPES = ["Aadhaar Card", "PAN Card", "Driving Licence", "Voter ID"] as const;
 
-type Files = { idFront: File | null; idBack: File | null; proof: File | null };
+type Files = {
+  idFront: File | null;
+  idBack: File | null;
+  proof: File | null;
+  certificate: File | null;
+};
 
 function FileField({
   label,
   file,
   onPick,
   hint,
+  required,
 }: {
   label: string;
   file: File | null;
   onPick: (file: File | null) => void;
-  hint?: string;
+  hint?: string | undefined;
+  required?: boolean | undefined;
 }) {
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} required={required}>
       <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-border bg-surface-low px-4 py-3.5 text-sm transition-colors hover:border-brand">
         <UploadCloud className="size-5 shrink-0 text-primary" aria-hidden="true" />
         <span className={file ? "truncate font-semibold" : "text-muted-foreground"}>
@@ -140,9 +148,16 @@ function PartnerJoinPage() {
     id_type: "",
     id_number: "",
   });
-  const [files, setFiles] = useState<Files>({ idFront: null, idBack: null, proof: null });
+  const [files, setFiles] = useState<Files>({
+    idFront: null,
+    idBack: null,
+    proof: null,
+    certificate: null,
+  });
   const [agreed, setAgreed] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  const shopDocConfig = getShopDocumentConfig(form.business_category);
 
   const set = (key: keyof typeof form) => (value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -244,6 +259,20 @@ function PartnerJoinPage() {
         toast.error("Upload the front of your ID proof");
         return;
       }
+      if (partnerType === "shopkeeper") {
+        if (shopDocConfig.licenseRequired && !form.license_number.trim()) {
+          toast.error(`Enter your ${shopDocConfig.licenseLabel}`);
+          return;
+        }
+        if (shopDocConfig.proofRequired && !files.proof) {
+          toast.error(`Upload ${shopDocConfig.proofLabel}`);
+          return;
+        }
+        if (shopDocConfig.certificateRequired && !files.certificate) {
+          toast.error(`Upload ${shopDocConfig.certificateLabel}`);
+          return;
+        }
+      }
       setStep(3);
     }
   }
@@ -259,6 +288,7 @@ function PartnerJoinPage() {
         id_front_url: null,
         id_back_url: null,
         business_proof_url: null,
+        certificate_url: null,
       };
       if (files.idFront)
         uploads["id_front_url"] = await uploadKycFile(user!.id, "id-front", files.idFront);
@@ -266,6 +296,12 @@ function PartnerJoinPage() {
         uploads["id_back_url"] = await uploadKycFile(user!.id, "id-back", files.idBack);
       if (files.proof)
         uploads["business_proof_url"] = await uploadKycFile(user!.id, "proof", files.proof);
+      if (files.certificate)
+        uploads["certificate_url"] = await uploadKycFile(
+          user!.id,
+          "certificate",
+          files.certificate,
+        );
 
       const payload: PartnerApplicationInput = {
         partner_type: partnerType as PartnerType,
@@ -286,6 +322,7 @@ function PartnerJoinPage() {
         id_front_url: uploads["id_front_url"] ?? null,
         id_back_url: uploads["id_back_url"] ?? null,
         business_proof_url: uploads["business_proof_url"] ?? null,
+        certificate_url: uploads["certificate_url"] ?? null,
       };
 
       await submit.mutateAsync(payload);
@@ -368,6 +405,11 @@ function PartnerJoinPage() {
                     onChange={(event) => set("business_category")(event.target.value)}
                   />
                 </Field>
+                {form.business_category && (
+                  <p className="rounded-2xl bg-accent px-4 py-3 text-xs font-medium text-primary">
+                    {shopDocConfig.summary}
+                  </p>
+                )}
                 <Field label="Shop address" required>
                   <textarea
                     rows={3}
@@ -456,6 +498,7 @@ function PartnerJoinPage() {
             <FileField
               label="ID proof — front"
               file={files.idFront}
+              required
               onPick={(file) => setFiles((prev) => ({ ...prev, idFront: file }))}
             />
             <FileField
@@ -464,18 +507,50 @@ function PartnerJoinPage() {
               onPick={(file) => setFiles((prev) => ({ ...prev, idBack: file }))}
               hint="Optional for single-page IDs"
             />
-            <FileField
-              label={
-                partnerType === "shopkeeper"
-                  ? "Shop proof (licence / electricity bill)"
-                  : partnerType === "rider"
-                    ? "Vehicle RC copy"
-                    : "Skill certificate"
-              }
-              file={files.proof}
-              onPick={(file) => setFiles((prev) => ({ ...prev, proof: file }))}
-              hint="Optional, but speeds up verification"
-            />
+            {partnerType === "shopkeeper" ? (
+              <>
+                <div className="rounded-2xl border border-brand/30 bg-accent/60 px-4 py-3 text-xs font-medium text-primary">
+                  <span className="font-bold">
+                    {form.business_category || "Shop"} document requirements:{" "}
+                  </span>
+                  {shopDocConfig.summary}
+                </div>
+                <Field
+                  label={shopDocConfig.licenseLabel}
+                  hint={shopDocConfig.licenseHint}
+                  required={shopDocConfig.licenseRequired}
+                >
+                  <TextInput
+                    value={form.license_number}
+                    onChange={(event) => set("license_number")(event.target.value.toUpperCase())}
+                    placeholder={shopDocConfig.licensePlaceholder}
+                  />
+                </Field>
+                <FileField
+                  label={shopDocConfig.proofLabel}
+                  file={files.proof}
+                  required={shopDocConfig.proofRequired}
+                  onPick={(file) => setFiles((prev) => ({ ...prev, proof: file }))}
+                  hint={shopDocConfig.proofHint}
+                />
+                {shopDocConfig.certificateLabel && (
+                  <FileField
+                    label={shopDocConfig.certificateLabel}
+                    file={files.certificate}
+                    required={shopDocConfig.certificateRequired}
+                    onPick={(file) => setFiles((prev) => ({ ...prev, certificate: file }))}
+                    hint={shopDocConfig.certificateHint}
+                  />
+                )}
+              </>
+            ) : (
+              <FileField
+                label={partnerType === "rider" ? "Vehicle RC copy" : "Skill certificate"}
+                file={files.proof}
+                onPick={(file) => setFiles((prev) => ({ ...prev, proof: file }))}
+                hint="Optional, but speeds up verification"
+              />
+            )}
             <p className="rounded-2xl bg-accent px-4 py-3 text-xs text-primary">
               Your documents are stored privately and are visible only to you and the NextNab
               verification team.
@@ -496,6 +571,11 @@ function PartnerJoinPage() {
                   `${form.business_name} · ${form.business_category}`,
                 ],
                 partnerType === "shopkeeper" && ["Address", form.business_address],
+                partnerType === "shopkeeper" &&
+                  form.license_number.trim() && [
+                    shopDocConfig.licenseLabel,
+                    form.license_number.trim(),
+                  ],
                 partnerType === "service_provider" && ["Service", form.service_category],
                 partnerType === "service_provider" && ["Experience", `${form.experience} years`],
                 partnerType === "rider" && [
@@ -506,7 +586,8 @@ function PartnerJoinPage() {
                 ["ID proof", `${form.id_type} · ${form.id_number}`],
                 [
                   "Documents",
-                  [files.idFront, files.idBack, files.proof].filter(Boolean).length + " uploaded",
+                  [files.idFront, files.idBack, files.proof, files.certificate].filter(Boolean)
+                    .length + " uploaded",
                 ],
               ]
                 .filter((row): row is [string, string] => Array.isArray(row))

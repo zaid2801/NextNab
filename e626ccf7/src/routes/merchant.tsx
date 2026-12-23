@@ -1215,8 +1215,19 @@ function MerchantDashboard() {
                 {shop.name}
               </p>
               <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-bold text-primary">
-                  <span className="size-1.5 rounded-full bg-primary" /> Live in {shop.city}
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold",
+                    shop.is_live ? "bg-primary/10 text-primary" : "bg-[#fef3c7] text-[#b45309]",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      shop.is_live ? "bg-primary" : "bg-[#b45309]",
+                    )}
+                  />{" "}
+                  {shop.is_live ? `Live in ${shop.city}` : "Pending publish"}
                 </span>
                 Merchant ID: #{shop.slug ?? shop.id.slice(0, 4)}
               </p>
@@ -1231,6 +1242,14 @@ function MerchantDashboard() {
             />
           </div>
         </header>
+
+        {!shop.is_live && (
+          <div className="mt-4 rounded-2xl border border-amber-300/70 bg-[#fef3c7]/70 px-4 py-3 text-sm font-medium text-[#92400e]">
+            Your store is currently unpublished and hidden from customers. Products you add will
+            appear on NextNab as soon as an admin publishes your store (and you set your store
+            status to Online).
+          </div>
+        )}
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <Sidebar tab={tab} onTab={setTab} />

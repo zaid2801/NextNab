@@ -99,7 +99,7 @@ export const Route = createFileRoute("/groceries")({
 function GroceriesPage() {
   const { category: initialCategory } = Route.useSearch();
   const [category, setCategory] = useState(initialCategory ?? "all");
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(true);
   const { data: categories = [], isLoading: categoriesLoading } = useProductCategories();
   const { data: products = [], isLoading, isError, refetch } = useProducts(category, "");
   const { user } = useAuth();
@@ -146,14 +146,16 @@ function GroceriesPage() {
           <h2 className="font-display text-xl font-extrabold sm:text-2xl">
             {showAll ? "All Products" : "Deals of the Day"}
           </h2>
-          <button
-            type="button"
-            onClick={() => setShowAll((value) => !value)}
-            className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
-          >
-            {showAll ? "Back to deals" : "View All"}{" "}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </button>
+          {deals.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((value) => !value)}
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
+            >
+              {showAll ? `Deals of the Day (${deals.length})` : "View All"}{" "}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {!user && (

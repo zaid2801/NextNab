@@ -38,13 +38,14 @@ export function useProducts(categorySlug?: string, search?: string) {
     queryFn: async (): Promise<ProductWithStore[]> => {
       let query = supabase
         .from("products")
-        .select(`*, store:stores(${STORE_SUMMARY_SELECT})`)
+        .select(`*, store:stores!inner(${STORE_SUMMARY_SELECT})`)
         .eq("is_live", true)
+        .eq("store.is_live", true)
         .order("name");
       if (search) query = query.ilike("name", `%${search}%`);
       const { data, error } = await query;
       if (error) throw error;
-      let rows = ((data ?? []) as ProductWithStore[]).filter((row) => row.store?.is_live === true);
+      let rows = (data ?? []) as ProductWithStore[];
       if (categorySlug && categorySlug !== "all") {
         const { data: cat } = await supabase
           .from("product_categories")
