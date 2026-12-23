@@ -8,6 +8,8 @@ import {
   Cookie,
   CupSoda,
   Milk,
+  Pencil,
+  Pill,
   ShoppingCart,
   Sparkles,
   SprayCan,
@@ -41,6 +43,8 @@ const CATEGORY_ICONS = [
   { match: /household|clean|home/, icon: SprayCan },
   { match: /care|beauty|personal|hygiene/, icon: Sparkles },
   { match: /beverage|drink|juice|water/, icon: CupSoda },
+  { match: /medicine|med|pharmacy/, icon: Pill },
+  { match: /stationery|stationary|book|pen/, icon: Pencil },
 ] as const;
 
 function categoryIcon(slug: string) {
