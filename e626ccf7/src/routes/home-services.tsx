@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BadgeCheck,
   BadgeIndianRupee,
+  Clock,
   Droplets,
   Hammer,
   Paintbrush,
@@ -24,6 +25,7 @@ import { LoadingState, EmptyState } from "@/components/nextnab/States";
 import { useProviders, useServiceCategories } from "@/hooks/useCatalog";
 import { container } from "@/lib/design-system";
 import { inr } from "@/lib/format";
+import { formatDaysSummary, formatTimingRange, parseProviderBioHours } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 import type { ProviderWithCategory } from "@/types";
 
@@ -354,6 +356,9 @@ function HomeServicesPage() {
 
 function ProCard({ provider }: { provider: ProviderWithCategory }) {
   const photo = provider.category?.slug ? CATEGORY_PHOTO[provider.category.slug] : undefined;
+  const { openingTime, closingTime } = parseProviderBioHours(provider.bio);
+  const timingRange = formatTimingRange(openingTime, closingTime);
+  const daysSummary = formatDaysSummary(provider.available_days);
   return (
     <article className="group overflow-hidden rounded-2xl border border-border/70 bg-card shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover">
       <div className="relative h-40 overflow-hidden bg-secondary">
@@ -394,6 +399,12 @@ function ProCard({ provider }: { provider: ProviderWithCategory }) {
         <p className="mt-1 text-xs text-muted-foreground">
           Visit fee{" "}
           <span className="font-bold text-foreground">{inr(provider.base_visit_fee ?? 0)}</span>
+        </p>
+        <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full bg-surface-low px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+          <Clock className="size-3 shrink-0 text-primary" aria-hidden="true" />
+          <span className="truncate">
+            {timingRange ? `${timingRange} · ${daysSummary}` : daysSummary}
+          </span>
         </p>
         <Link to="/provider/$slug" params={{ slug: provider.slug }} className="mt-4 block">
           <Button variant="secondary" size="sm" className="w-full">

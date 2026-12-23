@@ -14,7 +14,15 @@ import { useStore, useStoreProductsLive } from "@/hooks/useCatalog";
 import { useCart } from "@/hooks/useCart";
 import { useLocation } from "@/hooks/useLocation";
 import { card, container } from "@/lib/design-system";
-import { distanceKm, formatKm, isStoreOpen, useNowTick } from "@/lib/stores";
+import { groupProductsByVariant } from "@/lib/product-groups";
+import {
+  distanceKm,
+  formatDaysSummary,
+  formatKm,
+  formatTimingRange,
+  isStoreOpen,
+  useNowTick,
+} from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 const title = "Store — NextNab Latur";
@@ -91,6 +99,9 @@ function StorePage() {
     shop.longitude,
   );
   const rows = products.data ?? [];
+  const groupedRows = groupProductsByVariant(rows);
+  const timingRange = formatTimingRange(shop.opening_time, shop.closing_time);
+  const daysSummary = formatDaysSummary(shop.open_days);
 
   return (
     <PageShell>
@@ -136,9 +147,38 @@ function StorePage() {
               </p>
               <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Clock className="size-3.5" aria-hidden="true" />
-                {shop.opening_time ?? "--:--"} – {shop.closing_time ?? "--:--"}
+                {timingRange ?? "Timings not specified"}
                 {shop.address ? ` · ${shop.address}` : ""}
               </p>
+            </div>
+          </div>
+          <div className="border-t border-border/60 bg-surface-low px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <Clock className="size-4 text-primary" aria-hidden="true" />
+                <span>Store Timings:</span>
+                <span className="font-bold">
+                  {timingRange ? `${timingRange} · ${daysSummary}` : daysSummary}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => {
+                  const activeDay = shop.open_days.includes(day);
+                  return (
+                    <span
+                      key={day}
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                        activeDay
+                          ? "bg-accent text-primary"
+                          : "bg-secondary text-muted-foreground/60",
+                      )}
+                    >
+                      {day}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </header>
@@ -193,19 +233,23 @@ function StorePage() {
             </div>
           ) : (
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {rows.map((product) => {
-                const line = lines.find((item) => item.product_id === product.id);
+              {groupedRows.map((group) => {
+                const product = group.primary;
                 return (
                   <ProductCard
-                    key={product.id}
+                    key={group.key}
                     product={product}
-                    quantity={line?.quantity ?? 0}
+                    variants={group.variants}
+                    getQuantity={(id) =>
+                      lines.find((item) => item.product_id === id)?.quantity ?? 0
+                    }
                     busy={busy}
                     storeClosed={!open}
-                    onAdd={() => addItem.mutate({ productId: product.id })}
-                    onQuantityChange={(next) =>
-                      line && setQuantity.mutate({ itemId: line.id, quantity: next })
-                    }
+                    onAdd={(id) => addItem.mutate({ productId: id })}
+                    onQuantityChange={(id, next) => {
+                      const line = lines.find((item) => item.product_id === id);
+                      if (line) setQuantity.mutate({ itemId: line.id, quantity: next });
+                    }}
                   />
                 );
               })}

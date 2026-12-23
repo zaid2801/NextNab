@@ -3,10 +3,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   BadgeCheck,
   ChevronRight,
+  Clock,
   Minus,
   Plus,
   RotateCcw,
   ShoppingCart,
+  Store,
   Tag,
   Timer,
   Zap,
@@ -21,7 +23,12 @@ import { useCart } from "@/hooks/useCart";
 import { useLocation } from "@/hooks/useLocation";
 import { container } from "@/lib/design-system";
 import { discountPercent, inr } from "@/lib/format";
-import { isStoreOpen, useNowTick } from "@/lib/stores";
+import {
+  groupProductsByVariant,
+  normalizeProductName,
+  parseUnitWeightRank,
+} from "@/lib/product-groups";
+import { formatDaysSummary, formatTimingRange, isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/product/$slug")({
@@ -100,15 +107,39 @@ function ProductDetail({ slug }: { slug: string }) {
   const category = categories.find((cat) => cat.id === product.category_id);
   const inCart = line?.quantity ?? 0;
   const storeClosed = !product.store || !isStoreOpen(product.store, now);
+  const storeTimingRange = formatTimingRange(
+    product.store?.opening_time,
+    product.store?.closing_time,
+  );
+  const storeDaysSummary = formatDaysSummary(product.store?.open_days);
 
-  const related = allProducts
-    .filter((row) => row.id !== product.id)
+  const weightVariants = allProducts
+    .filter(
+      (row) =>
+        row.store_id === product.store_id &&
+        normalizeProductName(row.name) === normalizeProductName(product.name),
+    )
     .sort((a, b) => {
-      const aSame = a.category_id === product.category_id ? 0 : 1;
-      const bSame = b.category_id === product.category_id ? 0 : 1;
-      return aSame - bSame;
-    })
-    .slice(0, 4);
+      const rankDiff = parseUnitWeightRank(a.unit) - parseUnitWeightRank(b.unit);
+      if (rankDiff !== 0) return rankDiff;
+      return Number(a.price) - Number(b.price);
+    });
+
+  const related = groupProductsByVariant(
+    allProducts
+      .filter(
+        (row) =>
+          !(
+            row.store_id === product.store_id &&
+            normalizeProductName(row.name) === normalizeProductName(product.name)
+          ),
+      )
+      .sort((a, b) => {
+        const aSame = a.category_id === product.category_id ? 0 : 1;
+        const bSame = b.category_id === product.category_id ? 0 : 1;
+        return aSame - bSame;
+      }),
+  ).slice(0, 4);
 
   const busy = addItem.isPending || setQuantity.isPending;
 
@@ -170,6 +201,37 @@ function ProductDetail({ slug }: { slug: string }) {
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{product.unit}</p>
 
+            {weightVariants.length > 1 && (
+              <div className="mt-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  Select weight / pack size
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {weightVariants.map((variant) => {
+                    const isCurrent = variant.id === product.id;
+                    return (
+                      <Link
+                        key={variant.id}
+                        to="/product/$slug"
+                        params={{ slug: variant.slug }}
+                        className={cn(
+                          "rounded-2xl border px-3.5 py-2 text-xs font-bold transition-colors",
+                          isCurrent
+                            ? "border-primary bg-accent text-primary shadow-soft"
+                            : "border-border bg-card text-foreground hover:border-brand/60",
+                        )}
+                      >
+                        <span className="block">{variant.unit}</span>
+                        <span className="text-[11px] font-semibold text-muted-foreground">
+                          {inr(variant.price)}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="mt-4 flex items-center gap-3">
               <span className="font-display text-2xl font-extrabold">{inr(product.price)}</span>
               {off > 0 && (
@@ -184,14 +246,51 @@ function ProductDetail({ slug }: { slug: string }) {
               )}
             </div>
 
-            <div className="mt-6 flex items-center gap-3 rounded-2xl bg-secondary p-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-primary">
-                <Zap className="size-5" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-bold">Get it in 20 mins</p>
-                <p className="text-xs text-muted-foreground">Delivery to {label}</p>
+            <div className="mt-6 space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl bg-secondary p-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-primary">
+                  <Zap className="size-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold">Get it in 20 mins</p>
+                  <p className="text-xs text-muted-foreground">Delivery to {label}</p>
+                </div>
               </div>
+
+              {product.store && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card p-4 shadow-soft">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-primary">
+                      <Store className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <Link
+                        to="/store/$slug"
+                        params={{ slug: product.store.slug ?? product.store.id }}
+                        className="block truncate text-sm font-bold hover:text-primary"
+                      >
+                        {product.store.name}
+                      </Link>
+                      <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <Clock className="size-3.5 text-primary" aria-hidden="true" />
+                        {storeTimingRange
+                          ? `${storeTimingRange} · ${storeDaysSummary}`
+                          : storeDaysSummary}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide",
+                      storeClosed
+                        ? "bg-secondary text-muted-foreground"
+                        : "bg-emerald-100 text-emerald-700",
+                    )}
+                  >
+                    {storeClosed ? "CLOSED" : "OPEN"}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -301,20 +400,25 @@ function ProductDetail({ slug }: { slug: string }) {
               Customers also bought
             </h2>
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {related.map((row) => {
-                const relatedLine = lines.find((item) => item.product_id === row.id);
+              {related.map((group) => {
+                const row = group.primary;
                 const relatedClosed = !row.store || !isStoreOpen(row.store, now);
                 return (
                   <ProductCard
-                    key={row.id}
+                    key={group.key}
                     product={row}
-                    quantity={relatedLine?.quantity ?? 0}
+                    variants={group.variants}
+                    getQuantity={(id) =>
+                      lines.find((item) => item.product_id === id)?.quantity ?? 0
+                    }
                     busy={busy}
                     storeClosed={relatedClosed}
-                    onAdd={() => addItem.mutate({ productId: row.id })}
-                    onQuantityChange={(next) =>
-                      relatedLine && setQuantity.mutate({ itemId: relatedLine.id, quantity: next })
-                    }
+                    onAdd={(id) => addItem.mutate({ productId: id })}
+                    onQuantityChange={(id, next) => {
+                      const relatedLine = lines.find((item) => item.product_id === id);
+                      if (relatedLine)
+                        setQuantity.mutate({ itemId: relatedLine.id, quantity: next });
+                    }}
                   />
                 );
               })}

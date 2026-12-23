@@ -12,6 +12,8 @@ import { useCreateBooking } from "@/hooks/useBookings";
 import { useAuth } from "@/hooks/useAuth";
 import { container, card } from "@/lib/design-system";
 import { inr } from "@/lib/format";
+import { formatDaysSummary, formatTimingRange, parseProviderBioHours } from "@/lib/stores";
+import { cn } from "@/lib/utils";
 import type { PaymentMethod, ProviderDetail } from "@/types";
 
 const TIME_SLOTS = [
@@ -57,6 +59,9 @@ function ProviderDetailPage() {
   const provider = (data ?? null) as ProviderDetail | null;
   const services = provider?.services ?? [];
   const reviews = provider?.reviews ?? [];
+  const { cleanBio, openingTime, closingTime } = parseProviderBioHours(provider?.bio);
+  const timingRange = formatTimingRange(openingTime, closingTime);
+  const daysSummary = formatDaysSummary(provider?.available_days);
 
   const [serviceId, setServiceId] = useState("");
   const [date, setDate] = useState("");
@@ -176,7 +181,46 @@ function ProviderDetailPage() {
                 </div>
               </div>
             </div>
-            {provider.bio && <p className="mt-5 text-sm text-muted-foreground">{provider.bio}</p>}
+            {cleanBio && <p className="mt-5 text-sm text-muted-foreground">{cleanBio}</p>}
+            <div className="mt-5 rounded-2xl border border-border/60 bg-surface-low p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Clock className="size-4 text-primary" aria-hidden="true" />
+                  <span>Working Timings:</span>
+                  <span className="font-bold">
+                    {timingRange ? `${timingRange} · ${daysSummary}` : daysSummary}
+                  </span>
+                </div>
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide",
+                    provider.is_online
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-secondary text-muted-foreground",
+                  )}
+                >
+                  {provider.is_online ? "AVAILABLE" : "OFFLINE"}
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => {
+                  const activeDay = (provider.available_days ?? []).includes(day);
+                  return (
+                    <span
+                      key={day}
+                      className={cn(
+                        "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                        activeDay
+                          ? "bg-accent text-primary"
+                          : "bg-secondary text-muted-foreground/60",
+                      )}
+                    >
+                      {day}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
           </section>
 
           <section className={`${card} p-6`}>
@@ -191,7 +235,14 @@ function ProviderDetailPage() {
                 {services.map((service) => (
                   <li key={service.id} className="flex items-start justify-between gap-4 py-3">
                     <div>
-                      <p className="font-semibold">{service.name}</p>
+                      <p className="font-semibold">
+                        {service.name}
+                        {service.duration && (
+                          <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-primary">
+                            {service.duration}
+                          </span>
+                        )}
+                      </p>
                       {service.description && (
                         <p className="text-sm text-muted-foreground">{service.description}</p>
                       )}
@@ -239,11 +290,22 @@ function ProviderDetailPage() {
               {services.length > 0 && (
                 <Field label="Service">
                   <SelectInput
-                    value={serviceId}
+                    value={
+                      selectedService
+                        ? `${selectedService.name}${selectedService.duration ? ` (${selectedService.duration})` : ""}`
+                        : ""
+                    }
                     placeholder="Inspection visit only"
-                    options={services.map((service) => service.name)}
+                    options={services.map(
+                      (service) =>
+                        `${service.name}${service.duration ? ` (${service.duration})` : ""}`,
+                    )}
                     onChange={(event) => {
-                      const match = services.find((service) => service.name === event.target.value);
+                      const match = services.find(
+                        (service) =>
+                          `${service.name}${service.duration ? ` (${service.duration})` : ""}` ===
+                          event.target.value,
+                      );
                       setServiceId(match?.id ?? "");
                     }}
                   />

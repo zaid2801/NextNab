@@ -35,6 +35,7 @@ import { PerformanceChart } from "@/components/nextnab/PerformanceChart";
 import { useServiceCategories } from "@/hooks/useCatalog";
 import {
   useCreateService,
+  useCreateServicesBatch,
   useDeleteService,
   useMyProviderProfile,
   useProviderBookings,
@@ -47,6 +48,7 @@ import {
 } from "@/hooks/useDashboard";
 import { supabase } from "@/integrations/supabase/client";
 import { dayKey, formatDate, inr, last7Days } from "@/lib/format";
+import { buildProviderBioWithHours, parseProviderBioHours } from "@/lib/stores";
 import { card, container } from "@/lib/design-system";
 import { cn } from "@/lib/utils";
 import type {
@@ -413,6 +415,12 @@ function ActivityFeed({ bookings, reviews }: { bookings: ServiceBooking[]; revie
   );
 }
 
+type ServiceVariantRow = {
+  id: number;
+  duration: string;
+  price: string;
+};
+
 function ServiceForm({
   providerId,
   categories,
@@ -425,14 +433,16 @@ function ServiceForm({
   onDone: () => void;
 }) {
   const create = useCreateService();
+  const createBatch = useCreateServicesBatch();
   const update = useUpdateService();
   const [name, setName] = useState(service?.name ?? "");
   const [price, setPrice] = useState(service ? String(service.price) : "");
   const [duration, setDuration] = useState(service?.duration ?? "");
+  const [extraOptions, setExtraOptions] = useState<ServiceVariantRow[]>([]);
   const [categoryId, setCategoryId] = useState(service?.category_id ?? "");
   const [description, setDescription] = useState(service?.description ?? "");
 
-  const busy = create.isPending || update.isPending;
+  const busy = create.isPending || createBatch.isPending || update.isPending;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -449,6 +459,18 @@ function ServiceForm({
     if (service) {
       const { provider_id: _ignored, ...patch } = draft;
       update.mutate({ id: service.id, patch }, { onSuccess: onDone });
+    } else if (extraOptions.length > 0) {
+      const extraDrafts: ServiceDraft[] = [];
+      for (const row of extraOptions) {
+        const rowPrice = Number(row.price);
+        if (!row.duration.trim() || !Number.isFinite(rowPrice) || rowPrice < 0) return;
+        extraDrafts.push({
+          ...draft,
+          duration: row.duration.trim(),
+          price: rowPrice,
+        });
+      }
+      createBatch.mutate([draft, ...extraDrafts], { onSuccess: onDone });
     } else {
       create.mutate(draft, { onSuccess: onDone });
     }
@@ -491,11 +513,11 @@ function ServiceForm({
             placeholder="199"
           />
         </Field>
-        <Field label="Duration">
+        <Field label="Option / Weight / Duration">
           <TextInput
             value={duration}
             onChange={(e) => setDuration(e.target.value)}
-            placeholder="45 mins"
+            placeholder="45 mins / 1 Ton / Standard"
           />
         </Field>
         <Field label="Category">
@@ -513,6 +535,76 @@ function ServiceForm({
           </select>
         </Field>
       </div>
+
+      {!service && (
+        <div className="space-y-3 rounded-2xl border border-border/80 bg-card p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-foreground">More option / size variants</p>
+              <p className="text-[11px] text-muted-foreground">
+                Add extra sizes, weights, or durations for this same service.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                setExtraOptions((prev) => [
+                  ...prev,
+                  { id: Date.now() + prev.length, duration: "", price: "" },
+                ])
+              }
+            >
+              <Plus className="size-3.5" aria-hidden="true" /> Add option
+            </Button>
+          </div>
+          {extraOptions.map((row, idx) => (
+            <div
+              key={row.id}
+              className="grid gap-2.5 rounded-xl border border-border/60 bg-surface-low p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            >
+              <Field label={`Option ${idx + 2}`} required>
+                <TextInput
+                  value={row.duration}
+                  onChange={(e) =>
+                    setExtraOptions((prev) =>
+                      prev.map((item) =>
+                        item.id === row.id ? { ...item, duration: e.target.value } : item,
+                      ),
+                    )
+                  }
+                  placeholder="2 Ton / 500 g"
+                />
+              </Field>
+              <Field label="Price (₹)" required>
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={row.price}
+                  onChange={(e) =>
+                    setExtraOptions((prev) =>
+                      prev.map((item) =>
+                        item.id === row.id ? { ...item, price: e.target.value } : item,
+                      ),
+                    )
+                  }
+                  placeholder="299"
+                />
+              </Field>
+              <button
+                type="button"
+                onClick={() => setExtraOptions((prev) => prev.filter((item) => item.id !== row.id))}
+                aria-label="Remove option"
+                className="justify-self-end rounded-full p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <Field label="Description">
         <TextInput
@@ -616,8 +708,11 @@ function ServiceRow({
 
 function ProviderProfileForm({ profile }: { profile: ServiceProvider }) {
   const save = useUpdateProviderProfile();
+  const parsedBio = parseProviderBioHours(profile.bio);
   const [headline, setHeadline] = useState(profile.headline ?? "");
-  const [bio, setBio] = useState(profile.bio ?? "");
+  const [bio, setBio] = useState(parsedBio.cleanBio);
+  const [openingTime, setOpeningTime] = useState(parsedBio.openingTime ?? "09:00");
+  const [closingTime, setClosingTime] = useState(parsedBio.closingTime ?? "20:00");
   const [visitFee, setVisitFee] = useState(
     profile.base_visit_fee != null ? String(profile.base_visit_fee) : "",
   );
@@ -638,7 +733,7 @@ function ProviderProfileForm({ profile }: { profile: ServiceProvider }) {
       id: profile.id,
       patch: {
         headline: headline.trim() || null,
-        bio: bio.trim() || null,
+        bio: buildProviderBioWithHours(bio.trim(), openingTime || null, closingTime || null),
         base_visit_fee: visitFee === "" ? null : Number(visitFee),
         hourly_rate: hourly === "" ? null : Number(hourly),
         experience_years: Number(experience) || 0,
@@ -683,6 +778,20 @@ function ProviderProfileForm({ profile }: { profile: ServiceProvider }) {
             min="0"
             value={hourly}
             onChange={(e) => setHourly(e.target.value)}
+          />
+        </Field>
+        <Field label="Working hours start">
+          <TextInput
+            type="time"
+            value={openingTime}
+            onChange={(e) => setOpeningTime(e.target.value)}
+          />
+        </Field>
+        <Field label="Working hours end">
+          <TextInput
+            type="time"
+            value={closingTime}
+            onChange={(e) => setClosingTime(e.target.value)}
           />
         </Field>
       </div>

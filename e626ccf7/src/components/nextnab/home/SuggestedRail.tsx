@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -16,6 +16,7 @@ import { StoreCard } from "@/components/nextnab/StoreCard";
 import { ErrorState, LoadingState } from "@/components/nextnab/States";
 import { Button } from "@/components/nextnab/Button";
 import { card, container } from "@/lib/design-system";
+import { groupProductsByVariant } from "@/lib/product-groups";
 import { distanceKm, isStoreOpen, useNowTick } from "@/lib/stores";
 import { inr } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,7 @@ function ProductRail() {
   const { lines, addItem, setQuantity } = useCart();
   const products = useSuggestedProducts();
   const now = useNowTick();
+  const groups = useMemo(() => groupProductsByVariant(products.data ?? []), [products.data]);
 
   if (products.isLoading) {
     return <LoadingState label="Loading suggestions…" className="py-10" />;
@@ -74,8 +76,7 @@ function ProductRail() {
       />
     );
   }
-  const rows = products.data ?? [];
-  if (rows.length === 0) {
+  if (groups.length === 0) {
     return (
       <p className="py-10 text-sm text-muted-foreground">
         No products available yet — check back soon.
@@ -96,20 +97,22 @@ function ProductRail() {
         </p>
       )}
       <div className="-mx-4 mt-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-        {rows.map((product) => {
-          const line = lines.find((item) => item.product_id === product.id);
+        {groups.map((group) => {
+          const product = group.primary;
           const storeClosed = !product.store || !isStoreOpen(product.store, now);
           return (
             <SuggestedProductCard
-              key={product.id}
+              key={group.key}
               product={product}
-              quantity={line?.quantity ?? 0}
+              variants={group.variants}
+              getQuantity={(id) => lines.find((item) => item.product_id === id)?.quantity ?? 0}
               busy={busy}
               storeClosed={storeClosed}
-              onAdd={() => addItem.mutate({ productId: product.id })}
-              onQuantityChange={(next) =>
-                line && setQuantity.mutate({ itemId: line.id, quantity: next })
-              }
+              onAdd={(id) => addItem.mutate({ productId: id })}
+              onQuantityChange={(id, next) => {
+                const line = lines.find((item) => item.product_id === id);
+                if (line) setQuantity.mutate({ itemId: line.id, quantity: next });
+              }}
             />
           );
         })}
@@ -120,51 +123,73 @@ function ProductRail() {
 
 function SuggestedProductCard({
   product,
-  quantity,
+  variants,
+  getQuantity,
   busy,
   storeClosed = false,
   onAdd,
   onQuantityChange,
 }: {
   product: Product;
-  quantity: number;
+  variants: Product[];
+  getQuantity: (productId: string) => number;
   busy: boolean;
   storeClosed?: boolean;
-  onAdd: () => void;
-  onQuantityChange: (next: number) => void;
+  onAdd: (productId: string) => void;
+  onQuantityChange: (productId: string, next: number) => void;
 }) {
-  const out = product.stock <= 0;
+  const [selectedId, setSelectedId] = useState(product.id);
+  const active = variants.find((item) => item.id === selectedId) ?? product;
+  const quantity = getQuantity(active.id);
+  const imageUrl = active.image_url ?? product.image_url;
+  const out = active.stock <= 0;
 
   return (
-    <div className={cn(card, "relative w-40 shrink-0 p-3")}>
-      <WishlistButton productId={product.id} className="absolute right-2 top-2 z-10" />
+    <div className={cn(card, "relative w-44 shrink-0 p-3")}>
+      <WishlistButton productId={active.id} className="absolute right-2 top-2 z-10" />
       <Link
         to="/product/$slug"
-        params={{ slug: product.slug }}
+        params={{ slug: active.slug }}
         className="mx-auto block size-28 overflow-hidden rounded-full bg-secondary"
       >
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt={product.name}
-            loading="lazy"
-            className="size-full object-cover"
-          />
+        {imageUrl ? (
+          <img src={imageUrl} alt={active.name} loading="lazy" className="size-full object-cover" />
         ) : (
           <span className="grid size-full place-items-center font-display text-2xl font-bold text-muted-foreground/40">
-            {product.name.slice(0, 1)}
+            {active.name.slice(0, 1)}
           </span>
         )}
       </Link>
       <Link
         to="/product/$slug"
-        params={{ slug: product.slug }}
+        params={{ slug: active.slug }}
         className="mt-3 line-clamp-1 block text-center font-display text-sm font-bold hover:text-primary"
       >
-        {product.name}
+        {active.name}
       </Link>
+      {variants.length > 1 ? (
+        <div className="mt-1.5 flex flex-wrap justify-center gap-1">
+          {variants.map((variant) => (
+            <button
+              key={variant.id}
+              type="button"
+              onClick={() => setSelectedId(variant.id)}
+              className={cn(
+                "rounded-full border px-1.5 py-0.5 text-[10px] font-bold transition-colors",
+                variant.id === active.id
+                  ? "border-primary bg-accent text-primary"
+                  : "border-border bg-background text-muted-foreground",
+              )}
+            >
+              {variant.unit}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-0.5 text-center text-[11px] text-muted-foreground">{active.unit}</p>
+      )}
       <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="font-display text-sm font-extrabold">{inr(product.price)}</span>
+        <span className="font-display text-sm font-extrabold">{inr(active.price)}</span>
         {storeClosed ? (
           <span className="rounded-full bg-secondary px-2 py-1 text-[10px] font-bold text-muted-foreground">
             Closed
@@ -174,13 +199,17 @@ function SuggestedProductCard({
             Out of stock
           </span>
         ) : quantity > 0 ? (
-          <QuantityStepper quantity={quantity} onChange={onQuantityChange} disabled={busy} />
+          <QuantityStepper
+            quantity={quantity}
+            onChange={(next) => onQuantityChange(active.id, next)}
+            disabled={busy}
+          />
         ) : (
           <button
             type="button"
-            onClick={onAdd}
+            onClick={() => onAdd(active.id)}
             disabled={busy}
-            aria-label={`Add ${product.name} to cart`}
+            aria-label={`Add ${active.name} (${active.unit}) to cart`}
             className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-brand transition-colors hover:bg-brand disabled:opacity-50"
           >
             <Plus className="size-4" aria-hidden="true" />

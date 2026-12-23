@@ -216,6 +216,43 @@ export function useCreateProduct() {
   });
 }
 
+export function useCreateProductsBatch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (drafts: ProductDraft[]) => {
+      if (drafts.length === 0) return;
+      const rows = drafts.map((draft, index) => ({
+        store_id: draft.store_id,
+        slug: `${makeSlug(`${draft.name}-${draft.unit}`)}-${index + 1}`,
+        name: draft.name,
+        unit: draft.unit,
+        mrp: draft.mrp,
+        price: draft.price,
+        stock: draft.stock,
+        category_id: draft.category_id ?? null,
+        image_url: draft.image_url ?? null,
+        short_description: draft.short_description ?? null,
+        description: draft.description ?? null,
+        is_live: draft.is_live ?? true,
+      }));
+      const { error } = await supabase.from("products").insert(rows);
+      if (error) throw error;
+    },
+    onSuccess: (_data, drafts) => {
+      void queryClient.invalidateQueries({ queryKey: ["store-products"] });
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["store-products-live"] });
+      void queryClient.invalidateQueries({ queryKey: ["product"] });
+      toast.success(
+        drafts.length > 1
+          ? `Added ${drafts.length} weight options for ${drafts[0]?.name ?? "product"}`
+          : "Product added",
+      );
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+}
+
 export type ProductPatch = Partial<Omit<ProductDraft, "store_id">>;
 
 export function useUpdateProduct() {
@@ -422,7 +459,35 @@ export function useCreateService() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["provider-services"] });
       void queryClient.invalidateQueries({ queryKey: ["services"] });
+      void queryClient.invalidateQueries({ queryKey: ["provider"] });
       toast.success("Service added");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+}
+
+export function useCreateServicesBatch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (drafts: ServiceDraft[]) => {
+      if (drafts.length === 0) return;
+      const rows = drafts.map((draft) => ({
+        provider_id: draft.provider_id,
+        name: draft.name,
+        price: draft.price,
+        category_id: draft.category_id ?? null,
+        description: draft.description ?? null,
+        duration: draft.duration ?? null,
+        is_active: draft.is_active ?? true,
+      }));
+      const { error } = await supabase.from("services").insert(rows);
+      if (error) throw error;
+    },
+    onSuccess: (_data, drafts) => {
+      void queryClient.invalidateQueries({ queryKey: ["provider-services"] });
+      void queryClient.invalidateQueries({ queryKey: ["services"] });
+      void queryClient.invalidateQueries({ queryKey: ["provider"] });
+      toast.success(drafts.length > 1 ? `Added ${drafts.length} service options` : "Service added");
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -483,6 +548,7 @@ export function useUpdateProviderProfile() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["my-provider"] });
       void queryClient.invalidateQueries({ queryKey: ["providers"] });
+      void queryClient.invalidateQueries({ queryKey: ["provider"] });
       toast.success("Profile saved");
     },
     onError: (error: Error) => toast.error(error.message),

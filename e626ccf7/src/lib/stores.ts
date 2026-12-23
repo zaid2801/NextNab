@@ -1,7 +1,70 @@
 import { useEffect, useState } from "react";
 import type { Store } from "@/types";
 
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+export function formatTime12h(value: string | null | undefined): string {
+  if (!value) return "--:--";
+  const [rawHour, rawMin] = value.split(":").map(Number);
+  if (
+    rawHour === undefined ||
+    rawMin === undefined ||
+    !Number.isFinite(rawHour) ||
+    !Number.isFinite(rawMin)
+  ) {
+    return value;
+  }
+  const period = rawHour >= 12 ? "PM" : "AM";
+  const hour12 = rawHour % 12 === 0 ? 12 : rawHour % 12;
+  return `${hour12}:${String(rawMin).padStart(2, "0")} ${period}`;
+}
+
+export function formatTimingRange(
+  openingTime: string | null | undefined,
+  closingTime: string | null | undefined,
+): string | null {
+  if (!openingTime || !closingTime) return null;
+  return `${formatTime12h(openingTime)} – ${formatTime12h(closingTime)}`;
+}
+
+export function formatDaysSummary(days: string[] | null | undefined): string {
+  if (!days || days.length === 0) return "Closed all week";
+  if (days.length === 7) return "Open daily (Mon–Sun)";
+  if (days.length === 6 && !days.includes("Sun")) {
+    return "Mon–Sat";
+  }
+  return days.join(", ");
+}
+
+const HOURS_TAG_RE = /\n?\[Hours:\s*([0-2]\d:[0-5]\d)\s*-\s*([0-2]\d:[0-5]\d)\]\s*$/i;
+
+export function parseProviderBioHours(bio: string | null | undefined): {
+  cleanBio: string;
+  openingTime: string | null;
+  closingTime: string | null;
+} {
+  const raw = bio ?? "";
+  const match = raw.match(HOURS_TAG_RE);
+  if (!match) {
+    return { cleanBio: raw, openingTime: null, closingTime: null };
+  }
+  return {
+    cleanBio: raw.replace(HOURS_TAG_RE, "").trim(),
+    openingTime: match[1] ?? null,
+    closingTime: match[2] ?? null,
+  };
+}
+
+export function buildProviderBioWithHours(
+  bio: string | null | undefined,
+  openingTime: string | null | undefined,
+  closingTime: string | null | undefined,
+): string | null {
+  const { cleanBio } = parseProviderBioHours(bio);
+  const tag = openingTime && closingTime ? `[Hours: ${openingTime} - ${closingTime}]` : "";
+  const combined = [cleanBio, tag].filter(Boolean).join("\n").trim();
+  return combined || null;
+}
 
 export type StoreOpenFields = Pick<
   Store,

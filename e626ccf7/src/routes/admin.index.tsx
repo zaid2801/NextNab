@@ -28,6 +28,8 @@ import { useAdminPayouts } from "@/hooks/usePayouts";
 import { card } from "@/lib/design-system";
 import { formatDate, inr } from "@/lib/format";
 import { orderPin } from "@/lib/geo";
+import { parsePartnerTiming } from "@/lib/partner-options";
+import { formatDaysSummary, formatTimingRange } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 import type { OrderStatus, PartnerApplication, PaymentStatus } from "@/types";
 
@@ -873,12 +875,16 @@ function ApplicationRow({ application }: { application: PartnerApplication }) {
   const review = useReviewApplication();
   const decided = application.status === "approved" || application.status === "rejected";
 
+  const timing = parsePartnerTiming(application.skills);
   const details = [
     application.business_name ? `Shop: ${application.business_name}` : null,
     application.business_category ? `Category: ${application.business_category}` : null,
     application.business_address ? `Address: ${application.business_address}` : null,
     application.gstin ? `GSTIN: ${application.gstin}` : null,
     application.license_number ? `Licence / Reg no.: ${application.license_number}` : null,
+    timing
+      ? `Timings: ${formatTimingRange(timing.opening_time, timing.closing_time)} (${formatDaysSummary(timing.open_days)})`
+      : null,
     application.service_category ? `Service: ${application.service_category}` : null,
     application.experience ? `Experience: ${application.experience}` : null,
     application.vehicle_type ? `Vehicle: ${application.vehicle_type}` : null,

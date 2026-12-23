@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { parsePartnerTiming } from "@/lib/partner-options";
+import { buildProviderBioWithHours } from "@/lib/stores";
 import { useAuth } from "./useAuth";
 import type {
   Order,
@@ -110,17 +112,63 @@ export function useReviewApplication() {
       note?: string;
     }) => {
       const trimmed = note?.trim();
-      const { error } = await supabase.rpc("review_partner_application", {
+      const { data: app, error } = await supabase.rpc("review_partner_application", {
         _app_id: id,
         _decision: decision,
         ...(trimmed ? { _note: trimmed } : {}),
       });
       if (error) throw error;
+
+      if (decision === "approved" && app) {
+        const timing = parsePartnerTiming(app.skills);
+        if (app.partner_type === "shopkeeper") {
+          const patch: {
+            opening_time?: string;
+            closing_time?: string;
+            open_days?: string[];
+            address?: string;
+            gstin?: string;
+          } = {};
+          if (timing) {
+            patch.opening_time = timing.opening_time;
+            patch.closing_time = timing.closing_time;
+            patch.open_days = timing.open_days;
+          }
+          if (app.business_address) patch.address = app.business_address;
+          if (app.gstin) patch.gstin = app.gstin;
+          if (Object.keys(patch).length > 0) {
+            await supabase.from("stores").update(patch).eq("owner_id", app.user_id);
+          }
+        } else if (app.partner_type === "service_provider" && timing) {
+          const { data: existingProvider } = await supabase
+            .from("service_providers")
+            .select("id, bio")
+            .eq("user_id", app.user_id)
+            .maybeSingle();
+          if (existingProvider) {
+            await supabase
+              .from("service_providers")
+              .update({
+                available_days: timing.open_days,
+                bio: buildProviderBioWithHours(
+                  existingProvider.bio,
+                  timing.opening_time,
+                  timing.closing_time,
+                ),
+              })
+              .eq("id", existingProvider.id);
+          }
+        }
+      }
     },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["admin-applications"] });
       void queryClient.invalidateQueries({ queryKey: ["admin-stats"] });
       void queryClient.invalidateQueries({ queryKey: ["partner-applications"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-stores"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-providers"] });
+      void queryClient.invalidateQueries({ queryKey: ["stores"] });
+      void queryClient.invalidateQueries({ queryKey: ["providers"] });
       toast.success(
         variables.decision === "approved"
           ? "Partner approved — their dashboard is now open"

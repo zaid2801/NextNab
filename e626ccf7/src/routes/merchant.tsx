@@ -43,6 +43,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   useAssignRider,
   useCreateProduct,
+  useCreateProductsBatch,
   useDeleteProduct,
   useMyStore,
   useStoreOrders,
@@ -404,6 +405,16 @@ function OrderRow({
   );
 }
 
+const WEIGHT_PRESETS = ["250 g", "500 g", "1 kg", "250 ml", "500 ml", "1 L", "1 pc"] as const;
+
+type VariantDraftRow = {
+  id: number;
+  unit: string;
+  mrp: string;
+  price: string;
+  stock: string;
+};
+
 function ProductForm({
   storeId,
   categories,
@@ -419,6 +430,7 @@ function ProductForm({
 }) {
   const { user } = useAuth();
   const create = useCreateProduct();
+  const createBatch = useCreateProductsBatch();
   const update = useUpdateProduct();
   const upload = useUploadProductImage();
 
@@ -427,24 +439,33 @@ function ProductForm({
   const [mrp, setMrp] = useState(product ? String(product.mrp) : "");
   const [price, setPrice] = useState(product ? String(product.price) : "");
   const [stock, setStock] = useState(product ? String(product.stock) : "0");
+  const [extraVariants, setExtraVariants] = useState<VariantDraftRow[]>([]);
   const [categoryId, setCategoryId] = useState(product?.category_id ?? "");
   const [imageUrl, setImageUrl] = useState(product?.image_url ?? "");
   const [imageMeta, setImageMeta] = useState<{ width: number; height: number } | null>(null);
   const [shortDescription, setShortDescription] = useState(product?.short_description ?? "");
   const [mergeExisting, setMergeExisting] = useState(true);
 
-  const busy = create.isPending || update.isPending || upload.isPending;
+  const busy = create.isPending || createBatch.isPending || update.isPending || upload.isPending;
 
   const trimmedName = name.trim().toLowerCase();
   const trimmedUnit = (unit.trim() || "1 pc").toLowerCase();
   const existingMatch =
-    !product && trimmedName
-      ? (existingProducts.find(
+    !product && trimmedName && extraVariants.length === 0
+      ? existingProducts.find(
           (item) =>
             item.name.trim().toLowerCase() === trimmedName &&
             item.unit.trim().toLowerCase() === trimmedUnit,
-        ) ?? existingProducts.find((item) => item.name.trim().toLowerCase() === trimmedName))
+        )
       : undefined;
+  const sameNameOtherUnits =
+    !product && trimmedName
+      ? existingProducts.filter(
+          (item) =>
+            item.name.trim().toLowerCase() === trimmedName &&
+            item.unit.trim().toLowerCase() !== trimmedUnit,
+        )
+      : [];
 
   function readImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
     return new Promise((resolve) => {
@@ -498,6 +519,34 @@ function ProductForm({
     if (product) {
       const { store_id: _ignored, ...patch } = draft;
       update.mutate({ id: product.id, patch }, { onSuccess: onDone });
+    } else if (extraVariants.length > 0) {
+      const extraDrafts: ProductDraft[] = [];
+      for (const row of extraVariants) {
+        const rowUnit = row.unit.trim();
+        const rowPrice = Number(row.price);
+        const rowMrp = Number(row.mrp);
+        const rowStock = Number(row.stock);
+        if (
+          !rowUnit ||
+          !Number.isFinite(rowPrice) ||
+          rowPrice < 0 ||
+          !Number.isFinite(rowMrp) ||
+          rowMrp < 0 ||
+          !Number.isFinite(rowStock) ||
+          rowStock < 0
+        ) {
+          toast.error("Fill valid weight, MRP, price, and stock for each weight option.");
+          return;
+        }
+        extraDrafts.push({
+          ...draft,
+          unit: rowUnit,
+          mrp: rowMrp || rowPrice,
+          price: rowPrice,
+          stock: Math.round(rowStock),
+        });
+      }
+      createBatch.mutate([draft, ...extraDrafts], { onSuccess: onDone });
     } else if (existingMatch && mergeExisting) {
       update.mutate(
         {
@@ -517,6 +566,17 @@ function ProductForm({
     } else {
       create.mutate(draft, { onSuccess: onDone });
     }
+  }
+
+  function addWeightOption() {
+    setExtraVariants((prev) => [
+      ...prev,
+      { id: Date.now() + prev.length, unit: "", mrp: "", price: "", stock: stock || "0" },
+    ]);
+  }
+
+  function updateWeightOption(id: number, key: keyof Omit<VariantDraftRow, "id">, value: string) {
+    setExtraVariants((prev) => prev.map((row) => (row.id === id ? { ...row, [key]: value } : row)));
   }
 
   const parsedFormStock = Number(stock);
@@ -546,8 +606,25 @@ function ProductForm({
         <Field label="Product name" required>
           <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Tomato" />
         </Field>
-        <Field label="Unit">
+        <Field label="Weight / Pack size" required>
           <TextInput value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="500 g" />
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {WEIGHT_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setUnit(preset)}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[11px] font-bold transition",
+                  unit === preset
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
         </Field>
         <Field label="MRP (₹)" required>
           <TextInput
@@ -593,6 +670,83 @@ function ProductForm({
           </select>
         </Field>
       </div>
+
+      {!product && (
+        <div className="space-y-3 rounded-2xl border border-border/80 bg-card p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-foreground">More weight / pack options</p>
+              <p className="text-[11px] text-muted-foreground">
+                Add extra weights (e.g. 500 g, 1 kg) so customers can pick weights inside 1 product
+                card.
+              </p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={addWeightOption}>
+              <Plus className="size-3.5" aria-hidden="true" /> Add weight option
+            </Button>
+          </div>
+          {extraVariants.map((row, idx) => (
+            <div
+              key={row.id}
+              className="grid gap-2.5 rounded-xl border border-border/60 bg-surface-low p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end"
+            >
+              <Field label={`Weight ${idx + 2}`} required>
+                <TextInput
+                  value={row.unit}
+                  onChange={(e) => updateWeightOption(row.id, "unit", e.target.value)}
+                  placeholder="1 kg"
+                />
+              </Field>
+              <Field label="MRP (₹)" required>
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={row.mrp}
+                  onChange={(e) => updateWeightOption(row.id, "mrp", e.target.value)}
+                  placeholder="80"
+                />
+              </Field>
+              <Field label="Price (₹)" required>
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={row.price}
+                  onChange={(e) => updateWeightOption(row.id, "price", e.target.value)}
+                  placeholder="72"
+                />
+              </Field>
+              <Field label="Stock" required>
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={row.stock}
+                  onChange={(e) => updateWeightOption(row.id, "stock", e.target.value)}
+                />
+              </Field>
+              <button
+                type="button"
+                onClick={() =>
+                  setExtraVariants((prev) => prev.filter((item) => item.id !== row.id))
+                }
+                aria-label="Remove weight option"
+                className="justify-self-end rounded-full p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sameNameOtherUnits.length > 0 && (
+        <p className="rounded-2xl bg-accent/60 px-4 py-2.5 text-xs font-medium text-primary">
+          This adds a new weight option ({unit.trim() || "1 pc"}) to &ldquo;{name.trim()}&rdquo;.
+          Customers will see all weights grouped inside 1 product card.
+        </p>
+      )}
 
       <Field label="Short description">
         <TextInput

@@ -1,15 +1,24 @@
 import { Link } from "@tanstack/react-router";
-import { Star, Store as StoreIcon } from "lucide-react";
+import { Clock, Star, Store as StoreIcon } from "lucide-react";
 import type { StoreWithCategory } from "@/types";
 import { useLocation } from "@/hooks/useLocation";
 import { card } from "@/lib/design-system";
-import { distanceKm, formatKm, isStoreOpen, useNowTick } from "@/lib/stores";
+import {
+  distanceKm,
+  formatDaysSummary,
+  formatKm,
+  formatTimingRange,
+  isStoreOpen,
+  useNowTick,
+} from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 export function StoreCard({ store }: { store: StoreWithCategory }) {
   const { reference } = useLocation();
   const now = useNowTick();
   const open = isStoreOpen(store, now);
+  const timingRange = formatTimingRange(store.opening_time, store.closing_time);
+  const daysSummary = formatDaysSummary(store.open_days);
   const km = distanceKm(
     reference?.latitude ?? null,
     reference?.longitude ?? null,
@@ -60,6 +69,12 @@ export function StoreCard({ store }: { store: StoreWithCategory }) {
         <p className="mt-1 truncate text-xs text-muted-foreground">
           {store.category?.name ?? "Groceries, Daily Needs"}
         </p>
+        <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-surface-low px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+          <Clock className="size-3 shrink-0 text-primary" aria-hidden="true" />
+          <span className="truncate">
+            {timingRange ? `${timingRange} · ${daysSummary}` : daysSummary}
+          </span>
+        </div>
       </div>
     </Link>
   );

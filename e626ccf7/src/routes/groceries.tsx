@@ -26,6 +26,7 @@ import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { container } from "@/lib/design-system";
 import { discountPercent } from "@/lib/format";
+import { groupProductsByVariant } from "@/lib/product-groups";
 import { isStoreOpen, useNowTick } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +110,7 @@ function GroceriesPage() {
   const busy = addItem.isPending || setQuantity.isPending;
   const deals = products.filter((product) => discountPercent(product.mrp, product.price) > 0);
   const visible = showAll ? products : deals;
+  const groupedVisible = groupProductsByVariant(visible);
 
   const scrollToDeals = () => {
     document.getElementById("deals")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -182,20 +184,22 @@ function GroceriesPage() {
           </p>
         ) : (
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {visible.map((product) => {
-              const line = lines.find((item) => item.product_id === product.id);
+            {groupedVisible.map((group) => {
+              const product = group.primary;
               const storeClosed = !product.store || !isStoreOpen(product.store, now);
               return (
                 <ProductCard
-                  key={product.id}
+                  key={group.key}
                   product={product}
-                  quantity={line?.quantity ?? 0}
+                  variants={group.variants}
+                  getQuantity={(id) => lines.find((item) => item.product_id === id)?.quantity ?? 0}
                   busy={busy}
                   storeClosed={storeClosed}
-                  onAdd={() => addItem.mutate({ productId: product.id })}
-                  onQuantityChange={(next) =>
-                    line && setQuantity.mutate({ itemId: line.id, quantity: next })
-                  }
+                  onAdd={(id) => addItem.mutate({ productId: id })}
+                  onQuantityChange={(id, next) => {
+                    const line = lines.find((item) => item.product_id === id);
+                    if (line) setQuantity.mutate({ itemId: line.id, quantity: next });
+                  }}
                 />
               );
             })}

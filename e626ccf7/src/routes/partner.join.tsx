@@ -38,10 +38,14 @@ import {
 import {
   BUSINESS_CATEGORIES,
   SERVICE_ROLES,
+  WEEK_DAYS,
+  encodePartnerTiming,
   getShopDocumentConfig,
   isValidPhone,
   normalizeIndianPhone,
 } from "@/lib/partner-options";
+import { formatDaysSummary, formatTimingRange } from "@/lib/stores";
+import { cn } from "@/lib/utils";
 import { fieldBase } from "@/components/nextnab/Form";
 import type { PartnerType } from "@/types";
 
@@ -145,9 +149,20 @@ function PartnerJoinPage() {
     vehicle_type: "",
     vehicle_number: "",
     license_number: "",
+    opening_time: "09:00",
+    closing_time: "21:00",
     id_type: "",
     id_number: "",
   });
+  const [openDays, setOpenDays] = useState<string[]>([
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun",
+  ]);
   const [files, setFiles] = useState<Files>({
     idFront: null,
     idBack: null,
@@ -215,10 +230,20 @@ function PartnerJoinPage() {
       if (!form.business_name.trim()) return "Enter your shop name";
       if (!form.business_category) return "Select your shop category";
       if (!form.business_address.trim()) return "Enter your shop address";
+      if (!form.opening_time || !form.closing_time) return "Enter store opening and closing time";
+      if (form.opening_time === form.closing_time) {
+        return "Opening and closing time cannot be the same";
+      }
+      if (openDays.length === 0) return "Select at least one open day";
     }
     if (partnerType === "service_provider") {
       if (!form.service_category) return "Select your service category";
       if (!form.experience.trim()) return "Enter your years of experience";
+      if (!form.opening_time || !form.closing_time) return "Enter your working start and end time";
+      if (form.opening_time === form.closing_time) {
+        return "Start and end working time cannot be the same";
+      }
+      if (openDays.length === 0) return "Select at least one working day";
     }
     if (partnerType === "rider") {
       if (!form.vehicle_type) return "Select your vehicle type";
@@ -317,6 +342,14 @@ function PartnerJoinPage() {
         vehicle_type: form.vehicle_type || null,
         vehicle_number: form.vehicle_number.trim() || null,
         license_number: form.license_number.trim() || null,
+        skills:
+          partnerType !== "rider"
+            ? encodePartnerTiming({
+                opening_time: form.opening_time,
+                closing_time: form.closing_time,
+                open_days: openDays,
+              })
+            : null,
         id_type: form.id_type || null,
         id_number: form.id_number.trim() || null,
         id_front_url: uploads["id_front_url"] ?? null,
@@ -426,6 +459,54 @@ function PartnerJoinPage() {
                     placeholder="27ABCDE1234F1Z5"
                   />
                 </Field>
+                <div className="space-y-3 rounded-2xl border border-border/80 bg-surface-low p-4">
+                  <p className="text-sm font-bold text-foreground">Store timings</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Opens at" required>
+                      <TextInput
+                        type="time"
+                        value={form.opening_time}
+                        onChange={(event) => set("opening_time")(event.target.value)}
+                      />
+                    </Field>
+                    <Field label="Closes at" required>
+                      <TextInput
+                        type="time"
+                        value={form.closing_time}
+                        onChange={(event) => set("closing_time")(event.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div>
+                    <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                      Open days
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {WEEK_DAYS.map((day) => {
+                        const active = openDays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() =>
+                              setOpenDays((prev) =>
+                                prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day],
+                              )
+                            }
+                            className={cn(
+                              "rounded-full px-3 py-1 text-xs font-bold transition",
+                              active
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-card text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {day}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </FormSection>
             )}
 
@@ -447,6 +528,54 @@ function PartnerJoinPage() {
                     placeholder="e.g. 6"
                   />
                 </Field>
+                <div className="space-y-3 rounded-2xl border border-border/80 bg-surface-low p-4">
+                  <p className="text-sm font-bold text-foreground">Working timings</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Start time" required>
+                      <TextInput
+                        type="time"
+                        value={form.opening_time}
+                        onChange={(event) => set("opening_time")(event.target.value)}
+                      />
+                    </Field>
+                    <Field label="End time" required>
+                      <TextInput
+                        type="time"
+                        value={form.closing_time}
+                        onChange={(event) => set("closing_time")(event.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div>
+                    <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+                      Available days
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {WEEK_DAYS.map((day) => {
+                        const active = openDays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() =>
+                              setOpenDays((prev) =>
+                                prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day],
+                              )
+                            }
+                            className={cn(
+                              "rounded-full px-3 py-1 text-xs font-bold transition",
+                              active
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-card text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {day}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </FormSection>
             )}
 
@@ -571,6 +700,10 @@ function PartnerJoinPage() {
                   `${form.business_name} · ${form.business_category}`,
                 ],
                 partnerType === "shopkeeper" && ["Address", form.business_address],
+                partnerType !== "rider" && [
+                  "Timings",
+                  `${formatTimingRange(form.opening_time, form.closing_time) ?? `${form.opening_time} – ${form.closing_time}`} · ${formatDaysSummary(openDays)}`,
+                ],
                 partnerType === "shopkeeper" &&
                   form.license_number.trim() && [
                     shopDocConfig.licenseLabel,

@@ -149,3 +149,31 @@ export function isValidPhone(value: string) {
 export function isValidEmail(value: string) {
   return EMAIL_RE.test(value.trim());
 }
+
+export const WEEK_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+export type PartnerTiming = {
+  opening_time: string;
+  closing_time: string;
+  open_days: string[];
+};
+
+const TIMING_PREFIX = "TIMING|";
+
+export function encodePartnerTiming(timing: PartnerTiming): string {
+  return `${TIMING_PREFIX}${timing.opening_time}|${timing.closing_time}|${timing.open_days.join(",")}`;
+}
+
+export function parsePartnerTiming(raw: string | null | undefined): PartnerTiming | null {
+  if (!raw || !raw.startsWith(TIMING_PREFIX)) return null;
+  const parts = raw.slice(TIMING_PREFIX.length).split("|");
+  if (parts.length < 3) return null;
+  const opening_time = parts[0]?.trim() ?? "";
+  const closing_time = parts[1]?.trim() ?? "";
+  const open_days = (parts[2] ?? "")
+    .split(",")
+    .map((d) => d.trim())
+    .filter(Boolean);
+  if (!opening_time || !closing_time || open_days.length === 0) return null;
+  return { opening_time, closing_time, open_days };
+}

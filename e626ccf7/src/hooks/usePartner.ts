@@ -55,6 +55,7 @@ export type PartnerApplicationInput = {
   gstin?: string | null;
   service_category?: string | null;
   experience?: string | null;
+  skills?: string | null;
   vehicle_type?: string | null;
   vehicle_number?: string | null;
   license_number?: string | null;
