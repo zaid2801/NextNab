@@ -209,17 +209,110 @@ const ORDER_STATUSES: OrderStatus[] = [
   "cancelled",
 ];
 
+type OrderAcceptanceFilter = "all" | "pending" | "accepted" | "cancelled";
+
+function isOrderAccepted(o: { status: OrderStatus; confirmed_at: string | null }): boolean {
+  return Boolean(
+    o.confirmed_at ||
+    o.status === "merchant_confirmed" ||
+    o.status === "partner_assigned" ||
+    o.status === "out_for_delivery" ||
+    o.status === "delivered",
+  );
+}
+
 function OrdersSection() {
   const { data, isLoading, isError } = useAdminOrders();
   const setStatus = useAdminSetOrderStatus();
+  const [acceptFilter, setAcceptFilter] = useState<OrderAcceptanceFilter>("all");
+
+  const allOrders = useMemo(() => data ?? [], [data]);
+  const pendingCount = allOrders.filter((o) => o.status === "placed" && !isOrderAccepted(o)).length;
+  const rows = useMemo(() => {
+    if (acceptFilter === "all") return allOrders;
+    if (acceptFilter === "pending") {
+      return allOrders.filter((o) => o.status === "placed" && !isOrderAccepted(o));
+    }
+    if (acceptFilter === "accepted") {
+      return allOrders.filter((o) => o.status !== "cancelled" && isOrderAccepted(o));
+    }
+    return allOrders.filter((o) => o.status === "cancelled");
+  }, [allOrders, acceptFilter]);
+
   return (
     <SectionBody isLoading={isLoading} isError={isError}>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {(
+          [
+            { key: "all", label: `All (${allOrders.length})` },
+            { key: "pending", label: `Waiting for shopkeeper (${pendingCount})` },
+            { key: "accepted", label: "Accepted" },
+            { key: "cancelled", label: "Cancelled" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setAcceptFilter(item.key)}
+            className={cn(
+              "rounded-full px-3 py-1.5 text-xs font-bold transition",
+              acceptFilter === item.key
+                ? "bg-primary text-primary-foreground"
+                : "bg-secondary text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       <RowsTable
-        rows={data ?? []}
+        rows={rows}
         columns={[
           {
             header: "Order",
             render: (o) => <span className="font-semibold">#{o.order_number}</span>,
+          },
+          {
+            header: "Shopkeeper",
+            render: (o) => {
+              const ownerName = o.ownerProfile?.full_name ?? o.store?.owner_name;
+              const ownerPhone = o.ownerProfile?.phone;
+              return (
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground">
+                    {o.store?.name ?? "Unknown store"}
+                  </p>
+                  {(ownerName || ownerPhone) && (
+                    <p className="text-xs text-muted-foreground">
+                      {[ownerName, ownerPhone].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                </div>
+              );
+            },
+          },
+          {
+            header: "Shopkeeper accepted",
+            render: (o) => {
+              const accepted = isOrderAccepted(o);
+              if (o.status === "cancelled" && !accepted) {
+                return <Badge tone="bad">Rejected / Cancelled</Badge>;
+              }
+              if (accepted) {
+                return (
+                  <div>
+                    <Badge tone="good">Accepted</Badge>
+                    {o.confirmed_at && (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {formatDate(o.confirmed_at)}
+                      </p>
+                    )}
+                  </div>
+                );
+              }
+              return <Badge tone="bad">Not accepted yet</Badge>;
+            },
           },
           {
             header: "Status",

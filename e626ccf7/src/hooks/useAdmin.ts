@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { parsePartnerTiming } from "@/lib/partner-options";
 import { buildProviderBioWithHours } from "@/lib/stores";
 import { useAuth } from "./useAuth";
+import { useRealtimeInvalidation } from "./useRealtime";
 import type {
   Order,
   OrderStatus,
@@ -227,15 +228,68 @@ export function useAdminProducts() {
   });
 }
 
+export type AdminOrder = Order & {
+  store: {
+    id: string;
+    name: string;
+    owner_name: string | null;
+    owner_id: string | null;
+    city: string;
+  } | null;
+  ownerProfile: { full_name: string | null; phone: string | null } | null;
+};
+
 export function useAdminOrders() {
-  return useAdminQuery<Order>("admin-orders", async () => {
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .order("placed_at", { ascending: false })
-      .limit(200);
-    if (error) throw error;
-    return data ?? [];
+  const { user, roles } = useAuth();
+  const isAdmin = roles.includes("admin");
+  useRealtimeInvalidation(
+    "admin-orders-live",
+    ["orders", "delivery_assignments"],
+    ["admin-orders", "admin-stats"],
+  );
+
+  return useQuery({
+    queryKey: ["admin-orders", user?.id ?? null],
+    enabled: !!user && isAdmin,
+    refetchInterval: 15_000,
+    queryFn: async (): Promise<AdminOrder[]> => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*, store:stores(id, name, owner_name, owner_id, city)")
+        .order("placed_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      const rows = (data ?? []) as Array<
+        Order & {
+          store: {
+            id: string;
+            name: string;
+            owner_name: string | null;
+            owner_id: string | null;
+            city: string;
+          } | null;
+        }
+      >;
+
+      const ownerIds = Array.from(
+        new Set(rows.map((r) => r.store?.owner_id).filter((id): id is string => Boolean(id))),
+      );
+      const profileMap = new Map<string, { full_name: string | null; phone: string | null }>();
+      if (ownerIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("id, full_name, phone")
+          .in("id", ownerIds);
+        for (const p of profiles ?? []) {
+          profileMap.set(p.id, { full_name: p.full_name, phone: p.phone });
+        }
+      }
+
+      return rows.map((row) => ({
+        ...row,
+        ownerProfile: row.store?.owner_id ? (profileMap.get(row.store.owner_id) ?? null) : null,
+      }));
+    },
   });
 }
 
