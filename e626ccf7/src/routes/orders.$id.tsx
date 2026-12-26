@@ -127,6 +127,7 @@ function OrderDetailPage() {
   const delivered = order.status === "delivered";
   const activeIndex = ORDER_FLOW.indexOf(order.status);
   const payment = order.payments[0];
+  const isCod = payment?.method === "cod";
   const cancellable =
     !cancelled && (order.status === "placed" || order.status === "merchant_confirmed");
 
@@ -155,7 +156,13 @@ function OrderDetailPage() {
             )}
           </span>
           <h1 className="mt-5 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {cancelled ? "Order Cancelled" : delivered ? "Order Delivered!" : "Payment Successful!"}
+            {cancelled
+              ? "Order Cancelled"
+              : delivered
+                ? "Order Delivered!"
+                : isCod
+                  ? "Order Placed Successfully!"
+                  : "Payment Successful!"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Order #{order.order_number} {cancelled ? "cancelled" : "confirmed"} · Placed{" "}

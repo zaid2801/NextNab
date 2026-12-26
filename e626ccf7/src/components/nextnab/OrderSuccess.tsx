@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const STEPS = ["placed", "merchant_confirmed", "partner_assigned", "out_for_delivery"] as const;
 
 export function OrderSuccess({ order }: { order: OrderWithItems }) {
-  const itemCount = order.order_items.reduce((sum, item) => sum + item.quantity, 0);
+  const isCod = order.payments[0]?.method === "cod";
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 text-center sm:px-6">
@@ -17,11 +17,11 @@ export function OrderSuccess({ order }: { order: OrderWithItems }) {
         <CheckCircle2 className="size-11 text-green-500" />
       </span>
       <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-        Payment Successful!
+        {isCod ? "Order Placed Successfully!" : "Payment Successful!"}
       </h1>
       <p className="mt-2 text-muted-foreground">
         Order <span className="font-semibold text-foreground">#{order.order_number}</span> is
-        confirmed
+        confirmed{isCod ? " · Pay on delivery" : ""}
       </p>
 
       <div
@@ -81,10 +81,7 @@ export function OrderSuccess({ order }: { order: OrderWithItems }) {
           <p className="mb-4 font-display font-bold">Order Summary</p>
           <ul className="space-y-2">
             {order.order_items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between gap-2 text-sm"
-              >
+              <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
                 <span className="truncate">
                   {item.product_name}
                   <span className="ml-1 text-xs text-muted-foreground">×{item.quantity}</span>
@@ -121,10 +118,7 @@ export function OrderSuccess({ order }: { order: OrderWithItems }) {
         >
           Track Live Location
         </Link>
-        <Link
-          to="/"
-          className={cn(buttonBase, buttonVariants.outline, buttonSizes.lg)}
-        >
+        <Link to="/" className={cn(buttonBase, buttonVariants.outline, buttonSizes.lg)}>
           <Home className="size-4" /> Back to Home
         </Link>
       </div>

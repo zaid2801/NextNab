@@ -297,7 +297,7 @@ function CheckoutPage() {
     });
     if (orders.length === 1 && orders[0]) {
       if (method === "cod") {
-        toast.success("Order placed! Pay when it arrives.");
+        toast.success("Order placed successfully! Pay when it arrives.");
         void navigate({ to: "/orders/$id", params: { id: orders[0].id } });
       } else if (gateway) {
         await attachPaymentReference({
@@ -329,8 +329,14 @@ function CheckoutPage() {
                 <ShieldCheck className="size-7" aria-hidden="true" />
               </span>
             </div>
-            <h1 className="mt-6 font-display text-2xl font-extrabold">Verifying Details</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Confirming payment method…</p>
+            <h1 className="mt-6 font-display text-2xl font-extrabold">
+              {method === "cod" ? "Placing Order" : "Verifying Details"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {method === "cod"
+                ? "Confirming your Cash on Delivery order…"
+                : "Confirming payment method…"}
+            </p>
             <dl className="mt-6 space-y-2 rounded-2xl bg-secondary p-4 text-sm">
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Amount</dt>
@@ -723,7 +729,11 @@ function CheckoutPage() {
                 loading={placeOrder.isPending}
                 onClick={handlePlaceOrder}
               >
-                {placeOrder.isPending ? "Placing order…" : "Pay & Place Order"}{" "}
+                {placeOrder.isPending
+                  ? "Placing order…"
+                  : method === "cod"
+                    ? "Place Order"
+                    : "Pay & Place Order"}{" "}
                 {!placeOrder.isPending && <ArrowRight className="size-4" aria-hidden="true" />}
               </Button>
               <p className="relative mt-3 text-center text-xs text-muted-foreground">
