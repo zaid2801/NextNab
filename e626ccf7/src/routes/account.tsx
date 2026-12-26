@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   Bike,
   Home,
@@ -20,6 +21,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { useAddresses } from "@/hooks/useAddresses";
 import { container, card } from "@/lib/design-system";
+import { normalizeIndianPhone, sanitizePhoneDigits } from "@/lib/partner-options";
 
 const title = "My account — NextNab";
 const description =
@@ -66,7 +68,12 @@ function AccountPage() {
   const [draft, setDraft] = useState(emptyAddress);
 
   useEffect(() => {
-    if (profile) setForm({ full_name: profile.full_name ?? "", phone: profile.phone ?? "" });
+    if (profile) {
+      setForm({
+        full_name: profile.full_name ?? "",
+        phone: normalizeIndianPhone(profile.phone ?? ""),
+      });
+    }
   }, [profile]);
 
   if (loading) {
@@ -161,6 +168,10 @@ function AccountPage() {
               className="mt-4 grid gap-4 sm:grid-cols-2"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!/^\d{10}$/.test(form.phone)) {
+                  toast.error("Enter a valid 10-digit mobile number (numbers only)");
+                  return;
+                }
                 save.mutate(form);
               }}
             >
@@ -176,7 +187,9 @@ function AccountPage() {
               <Field label="Phone number" required>
                 <PhoneInput
                   value={form.phone}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, phone: sanitizePhoneDigits(e.target.value) }))
+                  }
                   placeholder="98xxxxxxxx"
                   required
                 />
@@ -203,6 +216,10 @@ function AccountPage() {
               className="mt-5 grid gap-4 rounded-2xl bg-surface-low p-4 sm:grid-cols-2"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!/^\d{10}$/.test(draft.contact_phone)) {
+                  toast.error("Enter a valid 10-digit mobile number (numbers only)");
+                  return;
+                }
                 addAddress.mutate(
                   { ...draft, is_default: addresses.length === 0 },
                   {
@@ -230,7 +247,12 @@ function AccountPage() {
               <Field label="Contact phone" required>
                 <PhoneInput
                   value={draft.contact_phone}
-                  onChange={(e) => setDraft((d) => ({ ...d, contact_phone: e.target.value }))}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      contact_phone: sanitizePhoneDigits(e.target.value),
+                    }))
+                  }
                   required
                 />
               </Field>

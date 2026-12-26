@@ -38,7 +38,8 @@ import { getGatewayConfig, type GatewayId } from "@/integrations/gateways";
 import { clearPendingCheckout, stashPendingCheckout } from "@/lib/pending-checkout";
 import { container } from "@/lib/design-system";
 import { inr } from "@/lib/format";
-import { COD_HANDLING_FEE, summarise } from "@/lib/cart-math";
+import { DELIVERY_FEE, summarise } from "@/lib/cart-math";
+import { sanitizePhoneDigits } from "@/lib/partner-options";
 import { isStoreOpen, useNowTick } from "@/lib/stores";
 import type { CartLine, PaymentMethod } from "@/types";
 import { cn } from "@/lib/utils";
@@ -105,7 +106,7 @@ function CheckoutPage() {
 
   const addressId = selected ?? addresses[0]?.id ?? null;
   const address = addresses.find((item) => item.id === addressId) ?? null;
-  const codFee = method === "cod" ? COD_HANDLING_FEE : 0;
+  const codFee = 0;
 
   const { data: stores = [], isSuccess: storesLoaded } = useStores();
   const now = useNowTick();
@@ -122,13 +123,13 @@ function CheckoutPage() {
       const key = line.product?.store_id ?? "unknown";
       map.set(key, [...(map.get(key) ?? []), line]);
     }
-    return [...map.entries()].map(([storeId, group]) => ({
+    return [...map.entries()].map(([storeId, group], index) => ({
       storeId,
       storeName: storeNames.get(storeId) ?? "Local store",
       lines: group,
-      bill: summarise(group, codFee),
+      bill: summarise(group, index === 0 ? DELIVERY_FEE : 0),
     }));
-  }, [lines, codFee, storeNames]);
+  }, [lines, storeNames]);
 
   const closedStores = useMemo(() => {
     if (!storesLoaded) return [];
@@ -138,30 +139,29 @@ function CheckoutPage() {
     });
   }, [storesLoaded, storeGroups, storeMap, now]);
 
-  const bill = useMemo(
-    () =>
-      storeGroups.reduce(
-        (acc, group) => ({
-          subtotal: acc.subtotal + group.bill.subtotal,
-          deliveryFee: acc.deliveryFee + group.bill.deliveryFee,
-          taxes: acc.taxes + group.bill.taxes,
-          total: acc.total + group.bill.total,
-          savings: acc.savings + group.bill.savings,
-          itemCount: acc.itemCount + group.bill.itemCount,
-          freeDelivery: acc.freeDelivery && group.bill.freeDelivery,
-        }),
-        {
-          subtotal: 0,
-          deliveryFee: 0,
-          taxes: 0,
-          total: 0,
-          savings: 0,
-          itemCount: 0,
-          freeDelivery: true,
-        },
-      ),
-    [storeGroups],
-  );
+  const bill = useMemo(() => {
+    const totals = storeGroups.reduce(
+      (acc, group) => ({
+        subtotal: Math.round((acc.subtotal + group.bill.subtotal) * 100) / 100,
+        deliveryFee: Math.round((acc.deliveryFee + group.bill.deliveryFee) * 100) / 100,
+        taxes: Math.round((acc.taxes + group.bill.taxes) * 100) / 100,
+        total: Math.round((acc.total + group.bill.total) * 100) / 100,
+        savings: Math.round((acc.savings + group.bill.savings) * 100) / 100,
+        itemCount: acc.itemCount + group.bill.itemCount,
+      }),
+      {
+        subtotal: 0,
+        deliveryFee: 0,
+        taxes: 0,
+        total: 0,
+        savings: 0,
+        itemCount: 0,
+      },
+    );
+    const cgst = Math.round((totals.taxes / 2) * 100) / 100;
+    const sgst = Math.round((totals.taxes - cgst) * 100) / 100;
+    return { ...totals, cgst, sgst, freeDelivery: totals.deliveryFee === 0 };
+  }, [storeGroups]);
 
   if (!user) {
     return (
@@ -179,10 +179,15 @@ function CheckoutPage() {
   async function handleNewAddress(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const contactPhone = sanitizePhoneDigits(String(form.get("contact_phone") || ""));
+    if (!/^\d{10}$/.test(contactPhone)) {
+      toast.error("Enter a valid 10-digit mobile number (numbers only)");
+      return;
+    }
     const created = await addAddress.mutateAsync({
       label: String(form.get("label") || "Home"),
       contact_name: String(form.get("contact_name") || ""),
-      contact_phone: String(form.get("contact_phone") || ""),
+      contact_phone: contactPhone,
       line1: String(form.get("line1") || ""),
       line2: String(form.get("line2") || ""),
       city: String(form.get("city") || "Latur"),
@@ -471,7 +476,20 @@ function CheckoutPage() {
                   <form onSubmit={handleNewAddress} className="mt-5 grid gap-3 sm:grid-cols-2">
                     <Field name="label" label="Label" placeholder="Home" />
                     <Field name="contact_name" label="Full name" required />
-                    <Field name="contact_phone" label="Phone" required />
+                    <Field
+                      name="contact_phone"
+                      label="Phone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      pattern="[0-9]{10}"
+                      title="Enter a 10-digit mobile number (numbers only)"
+                      placeholder="10-digit mobile number"
+                      onInput={(event) => {
+                        event.currentTarget.value = sanitizePhoneDigits(event.currentTarget.value);
+                      }}
+                      required
+                    />
                     <Field name="pincode" label="Pincode" required />
                     <Field
                       name="line1"
@@ -589,13 +607,8 @@ function CheckoutPage() {
                     active={method === "cod"}
                     onSelect={() => setMethod("cod")}
                     title="Cash on Delivery"
-                    hint="Pay when you receive the order."
-                  >
-                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#ffeed6] px-3 py-1 text-[11px] font-semibold text-[#7d4e00]">
-                      <AlertTriangle className="size-3" aria-hidden="true" />{" "}
-                      {inr(COD_HANDLING_FEE)} extra handling fee applies
-                    </p>
-                  </MethodOption>
+                    hint="Pay when you receive the order — no extra handling fee."
+                  />
                 </div>
 
                 {method !== "cod" && availableGateways.length > 0 && (
@@ -671,13 +684,13 @@ function CheckoutPage() {
 
               <dl className="relative mt-5 space-y-2.5 border-t border-border pt-4 text-sm">
                 <Row label="Subtotal" value={inr(bill.subtotal)} />
-                <Row
-                  label="Delivery Fee"
-                  value={bill.freeDelivery ? "FREE" : inr(bill.deliveryFee)}
-                  freeValue={bill.freeDelivery}
-                />
-                <Row label="Taxes & Charges" value={inr(bill.taxes)} />
-                {codFee > 0 && <Row label="COD handling (per order)" value={inr(codFee)} />}
+                <Row label="Delivery Fee" value={inr(bill.deliveryFee)} />
+                <Row label="GST (CGST + SGST)" value={inr(bill.taxes)} />
+                {bill.taxes > 0 && (
+                  <p className="text-right text-[11px] text-muted-foreground">
+                    CGST {inr(bill.cgst)} · SGST {inr(bill.sgst)}
+                  </p>
+                )}
               </dl>
 
               <div className="relative mt-4 flex items-end justify-between gap-3">

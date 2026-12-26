@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getEmailAuthConfig, requestEmailOtp, verifyEmailOtp } from "@/integrations/email/server";
 import { useAuth } from "@/hooks/useAuth";
 import { card, container } from "@/lib/design-system";
+import { sanitizePhoneDigits } from "@/lib/partner-options";
 
 const title = "Login or Sign Up — NextNab";
 const description =
@@ -164,6 +165,10 @@ function LoginPage() {
           navigate({ to: "/groceries" });
         }
       } else {
+        if (!/^\d{10}$/.test(phone)) {
+          toast.error("Enter a valid 10-digit mobile number (numbers only)");
+          return;
+        }
         const { data, error } = await withTimeout(
           supabase.auth.signUp({
             email,
@@ -492,9 +497,14 @@ function LoginPage() {
                       <Phone className="pointer-events-none absolute left-4 top-4 size-4 text-muted-foreground" />
                       <input
                         className={field}
-                        placeholder="Phone number"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        pattern="[0-9]{10}"
+                        title="Enter a 10-digit mobile number (numbers only)"
+                        placeholder="10-digit mobile number"
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={(e) => setPhone(sanitizePhoneDigits(e.target.value))}
                         required
                       />
                     </div>

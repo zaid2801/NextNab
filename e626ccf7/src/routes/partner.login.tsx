@@ -17,7 +17,7 @@ import {
   verifyPartnerOtp,
 } from "@/integrations/email/server";
 import { supabase } from "@/integrations/supabase/client";
-import { isValidPhone, normalizeIndianPhone } from "@/lib/partner-options";
+import { isValidPhone, normalizeIndianPhone, sanitizePhoneDigits } from "@/lib/partner-options";
 import { cn } from "@/lib/utils";
 import type { PartnerType } from "@/types";
 
@@ -746,11 +746,14 @@ function PartnerLoginPage() {
                 id="partner-signup-phone"
                 type="tel"
                 inputMode="numeric"
+                maxLength={10}
+                pattern="[0-9]{10}"
+                title="Enter a 10-digit mobile number (numbers only)"
                 autoComplete="tel-national"
                 placeholder=" "
                 required
                 value={phone}
-                onChange={(event) => setPhone(normalizeIndianPhone(event.target.value))}
+                onChange={(event) => setPhone(sanitizePhoneDigits(event.target.value))}
                 className={cn("peer", inputCls)}
               />
               <label htmlFor="partner-signup-phone" className={labelCls}>
@@ -766,11 +769,14 @@ function PartnerLoginPage() {
               id="partner-phone"
               type="tel"
               inputMode="numeric"
+              maxLength={10}
+              pattern="[0-9]{10}"
+              title="Enter a 10-digit mobile number (numbers only)"
               autoComplete="tel-national"
               placeholder=" "
               required
               value={phone}
-              onChange={(event) => setPhone(normalizeIndianPhone(event.target.value))}
+              onChange={(event) => setPhone(sanitizePhoneDigits(event.target.value))}
               className={cn("peer", inputCls)}
             />
             <label htmlFor="partner-phone" className={labelCls}>

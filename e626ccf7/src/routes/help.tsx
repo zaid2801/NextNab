@@ -82,7 +82,7 @@ const faqs: {
     items: [
       {
         q: "What payment methods do you accept?",
-        a: "UPI (GPay, PhonePe, Paytm), credit/debit cards and Cash on Delivery. COD may include a small handling fee shown at checkout.",
+        a: "UPI (GPay, PhonePe, Paytm), credit/debit cards and Cash on Delivery — with zero handling fees.",
       },
       {
         q: "When do refunds arrive?",

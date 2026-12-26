@@ -134,6 +134,11 @@ export const TIME_SLOTS = [
 export const PHONE_RE = /^[6-9]\d{9}$/;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Strips all non-numeric characters and caps input to 10 digits for live typing. */
+export function sanitizePhoneDigits(value: string): string {
+  return value.replace(/\D/g, "").slice(0, 10);
+}
+
 /** Strips country code (+91) or leading 0 so autofilled numbers fit 10 digits. */
 export function normalizeIndianPhone(value: string): string {
   const digits = value.replace(/\D/g, "");

@@ -33,7 +33,10 @@ export type ProductStoreSummary = Pick<
   "id" | "name" | "slug" | "is_online" | "is_live" | "opening_time" | "closing_time" | "open_days"
 >;
 export type ProductWithStore = Product & { store?: ProductStoreSummary | null };
-export type CartLine = CartItem & { product: Product | null };
+export type CartProduct = Product & {
+  category?: Pick<ProductCategory, "id" | "name" | "slug"> | null;
+};
+export type CartLine = CartItem & { product: CartProduct | null };
 export type ProviderWithCategory = ServiceProvider & { category: ServiceCategory | null };
 export type ProviderDetail = ProviderWithCategory & {
   services: Service[];

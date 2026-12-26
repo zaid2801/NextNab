@@ -17,7 +17,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStores } from "@/hooks/useCatalog";
 import { container } from "@/lib/design-system";
 import { inr } from "@/lib/format";
-import { FREE_DELIVERY_THRESHOLD } from "@/lib/cart-math";
 import { isStoreOpen, useNowTick } from "@/lib/stores";
 
 const title = "Your Cart — NextNab";
@@ -174,29 +173,19 @@ function CartPage() {
                   <dt className="inline-flex items-center gap-1 text-muted-foreground">
                     Delivery Fee <Info className="size-3.5" aria-hidden="true" />
                   </dt>
-                  <dd className="text-right font-semibold">
-                    {bill.freeDelivery ? (
-                      <>
-                        <span className="mr-1.5 text-muted-foreground line-through">
-                          {inr(bill.deliveryFee === 0 ? 40 : bill.deliveryFee)}
-                        </span>
-                        <span className="font-bold text-[#006c49]">Free</span>
-                      </>
-                    ) : (
-                      inr(bill.deliveryFee)
-                    )}
-                  </dd>
+                  <dd className="text-right font-semibold">{inr(bill.deliveryFee)}</dd>
                 </div>
-                {bill.freeDelivery ? (
-                  <p className="text-right text-xs font-semibold text-[#006c49]">
-                    Free delivery applied!
-                  </p>
-                ) : (
-                  <p className="text-right text-xs text-muted-foreground">
-                    Add {inr(FREE_DELIVERY_THRESHOLD - bill.subtotal)} more for free delivery.
-                  </p>
-                )}
-                <Row label="Taxes & Charges" value={inr(bill.taxes)} />
+                <p className="text-right text-xs text-muted-foreground">
+                  Flat {inr(bill.deliveryFee)} delivery fee · No handling fees
+                </p>
+                <div className="space-y-1">
+                  <Row label="GST (CGST + SGST)" value={inr(bill.taxes)} />
+                  {bill.taxes > 0 && (
+                    <p className="text-right text-[11px] text-muted-foreground">
+                      CGST {inr(bill.cgst)} + SGST {inr(bill.sgst)}
+                    </p>
+                  )}
+                </div>
                 <div className="flex items-center justify-between border-t border-border pt-3">
                   <dt className="font-display text-base font-extrabold">Grand Total</dt>
                   <dd className="font-display text-xl font-extrabold text-primary">

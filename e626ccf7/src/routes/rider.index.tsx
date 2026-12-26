@@ -14,6 +14,7 @@ import {
   MapPin,
   Navigation,
   Package,
+  Phone,
   Power,
   PowerOff,
   Route as RouteIcon,
@@ -34,10 +35,12 @@ import { LiveOrderMap } from "@/components/nextnab/LiveOrderMap";
 import {
   useMyRider,
   useRiderAssignments,
+  useRiderCustomerContacts,
   useToggleRiderOnline,
   useUpdateAssignment,
   type DeliveryAction,
   type RiderAssignment,
+  type RiderCustomerContact,
 } from "@/hooks/useDashboard";
 import {
   usePublishRiderLocation,
@@ -105,6 +108,12 @@ function stageLabel(item: RiderAssignment): string {
 
 function isActive(item: RiderAssignment): boolean {
   return item.status !== "delivered" && item.status !== "cancelled";
+}
+
+function formatTelHref(phone: string | null | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (!digits) return null;
+  return digits.length === 10 ? `tel:+91${digits}` : `tel:${digits}`;
 }
 
 /** Rider's own live GPS, used to plot the purple dot on the active-task map. */
@@ -288,10 +297,12 @@ function ShareLocationButton({ orderId }: { orderId: string }) {
 
 function ActiveTaskCard({
   item,
+  contact,
   busy,
   onAct,
 }: {
   item: RiderAssignment;
+  contact?: RiderCustomerContact | undefined;
   busy: boolean;
   onAct: (action: DeliveryAction) => void;
 }) {
@@ -313,6 +324,7 @@ function ActiveTaskCard({
     destination,
     demo && outForDelivery,
   );
+  const telHref = formatTelHref(contact?.contactPhone);
 
   return (
     <section className={cn(card, "overflow-hidden")}>
@@ -367,8 +379,42 @@ function ActiveTaskCard({
             ) : null}
           </div>
 
+          {item.accepted_at && contact?.contactPhone && telHref && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-accent/60 p-3.5">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-primary">
+                  Customer contact
+                </p>
+                <p className="truncate text-sm font-bold text-foreground">
+                  {contact.contactName ?? "Customer"} · {contact.contactPhone}
+                </p>
+              </div>
+              <a
+                href={telHref}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-brand transition-colors hover:bg-brand"
+              >
+                <Phone className="size-3.5" aria-hidden="true" /> Call customer
+              </a>
+            </div>
+          )}
+
           {open && (
             <dl className="mt-4 space-y-2 rounded-2xl bg-secondary/60 p-4 text-sm">
+              {item.accepted_at && contact?.contactPhone && (
+                <div className="flex gap-2">
+                  <dt className="w-24 shrink-0 font-semibold text-muted-foreground">Customer</dt>
+                  <dd className="min-w-0 break-words font-semibold">
+                    {contact.contactName ? `${contact.contactName} · ` : ""}
+                    {telHref ? (
+                      <a href={telHref} className="text-primary hover:underline">
+                        {contact.contactPhone}
+                      </a>
+                    ) : (
+                      contact.contactPhone
+                    )}
+                  </dd>
+                </div>
+              )}
               {item.order?.delivery_address && (
                 <div className="flex gap-2">
                   <dt className="w-24 shrink-0 font-semibold text-muted-foreground">Address</dt>
@@ -464,14 +510,17 @@ function ActiveTaskCard({
 
 function DeliveryRow({
   item,
+  contact,
   busy,
   onAct,
 }: {
   item: RiderAssignment;
+  contact?: RiderCustomerContact | undefined;
   busy: boolean;
   onAct: (action: DeliveryAction) => void;
 }) {
   const next = nextStep(item);
+  const telHref = formatTelHref(contact?.contactPhone);
   return (
     <li className="grid gap-3 rounded-2xl border border-border p-4 sm:flex sm:items-center sm:justify-between">
       <div className="min-w-0">
@@ -488,6 +537,15 @@ function DeliveryRow({
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
+        {item.accepted_at && isActive(item) && contact?.contactPhone && telHref && (
+          <a
+            href={telHref}
+            className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-accent/60 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-accent"
+          >
+            <Phone className="size-3.5" aria-hidden="true" />
+            {contact.contactPhone}
+          </a>
+        )}
         <span
           className={cn(
             "rounded-full px-3 py-1 text-xs font-bold",
@@ -590,11 +648,12 @@ function SettingsPanel({ rider }: { rider: NonNullable<ReturnType<typeof useMyRi
 function RiderDashboard() {
   const { data: rider, isLoading, isError, refetch } = useMyRider();
   const { data: assignments } = useRiderAssignments(rider?.id);
+  const list = useMemo(() => assignments ?? [], [assignments]);
+  const { data: contacts = {} } = useRiderCustomerContacts(list);
   const toggleOnline = useToggleRiderOnline();
   const updateAssignment = useUpdateAssignment();
   const [tab, setTab] = useState<TabId>("deliveries");
 
-  const list = useMemo(() => assignments ?? [], [assignments]);
   const active = useMemo(() => list.filter(isActive), [list]);
   const delivered = useMemo(() => list.filter((i) => i.status === "delivered"), [list]);
 
@@ -730,6 +789,7 @@ function RiderDashboard() {
                 {activeTask ? (
                   <ActiveTaskCard
                     item={activeTask}
+                    contact={activeTask.order_id ? contacts[activeTask.order_id] : undefined}
                     busy={updateAssignment.isPending}
                     onAct={act(activeTask.id)}
                   />
@@ -765,6 +825,7 @@ function RiderDashboard() {
                         <DeliveryRow
                           key={item.id}
                           item={item}
+                          contact={item.order_id ? contacts[item.order_id] : undefined}
                           busy={updateAssignment.isPending}
                           onAct={act(item.id)}
                         />

@@ -311,7 +311,18 @@ function OrderDetailPage() {
                 value={Number(order.delivery_fee) === 0 ? "Free" : inr(order.delivery_fee)}
                 free={Number(order.delivery_fee) === 0}
               />
-              <Row label="Taxes & Charges" value={inr(order.taxes)} />
+              <Row label="GST (CGST + SGST)" value={inr(order.taxes)} />
+              {Number(order.taxes) > 0 && (
+                <p className="text-right text-[11px] text-muted-foreground">
+                  CGST {inr(Math.round((Number(order.taxes) / 2) * 100) / 100)} · SGST{" "}
+                  {inr(
+                    Math.round(
+                      (Number(order.taxes) - Math.round((Number(order.taxes) / 2) * 100) / 100) *
+                        100,
+                    ) / 100,
+                  )}
+                </p>
+              )}
               {Number(order.cod_fee) > 0 && <Row label="COD handling" value={inr(order.cod_fee)} />}
               <div className="flex items-center justify-between border-t border-border pt-3">
                 <dt className="font-display font-extrabold">Total</dt>

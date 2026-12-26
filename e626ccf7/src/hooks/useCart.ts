@@ -31,7 +31,7 @@ export function useCart() {
       const cartId = await ensureCart(userId!);
       const { data, error } = await supabase
         .from("cart_items")
-        .select("*, product:products(*)")
+        .select("*, product:products(*, category:product_categories(id, name, slug))")
         .eq("cart_id", cartId)
         .order("created_at", { ascending: true });
       if (error) throw error;

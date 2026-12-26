@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getRiderCustomerContacts, type RiderCustomerContact } from "@/integrations/orders/server";
 import { useAuth } from "./useAuth";
+import { useRealtimeInvalidation } from "./useRealtime";
 import type {
   BookingStatus,
   DeliveryAssignment,
@@ -576,12 +578,19 @@ export function useMyRider() {
   });
 }
 
+export type { RiderCustomerContact };
 export type RiderAssignment = DeliveryAssignment & { order: Order | null };
 
 export function useRiderAssignments(riderId: string | undefined) {
+  useRealtimeInvalidation(
+    "rider-assignments-live",
+    ["delivery_assignments", "orders"],
+    ["rider-assignments", "rider-customer-contacts"],
+  );
   return useQuery({
     queryKey: ["rider-assignments", riderId],
     enabled: !!riderId,
+    refetchInterval: 15_000,
     queryFn: async (): Promise<RiderAssignment[]> => {
       const { data, error } = await supabase
         .from("delivery_assignments")
@@ -591,6 +600,27 @@ export function useRiderAssignments(riderId: string | undefined) {
         .limit(50);
       if (error) throw error;
       return (data ?? []) as RiderAssignment[];
+    },
+  });
+}
+
+export function useRiderCustomerContacts(assignments: RiderAssignment[]) {
+  const acceptedOrderIds = Array.from(
+    new Set(
+      assignments
+        .filter((item) => item.accepted_at && item.order_id && item.status !== "cancelled")
+        .map((item) => item.order_id!),
+    ),
+  ).sort();
+
+  return useQuery({
+    queryKey: ["rider-customer-contacts", acceptedOrderIds],
+    enabled: acceptedOrderIds.length > 0,
+    queryFn: async (): Promise<Record<string, RiderCustomerContact>> => {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (!accessToken) return {};
+      return getRiderCustomerContacts({ data: { orderIds: acceptedOrderIds, accessToken } });
     },
   });
 }
@@ -609,6 +639,7 @@ export function useUpdateAssignment() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["rider-assignments"] });
+      void queryClient.invalidateQueries({ queryKey: ["rider-customer-contacts"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["order"] });
       toast.success("Delivery updated");

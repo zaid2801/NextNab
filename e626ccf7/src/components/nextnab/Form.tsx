@@ -1,5 +1,6 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import type { LucideIcon } from "lucide-react";
+import { sanitizePhoneDigits } from "@/lib/partner-options";
 import { cn } from "@/lib/utils";
 
 export const fieldBase =
@@ -44,17 +45,33 @@ export function TextInput({ icon: Icon, className, ...props }: InputProps) {
   );
 }
 
-export function PhoneInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function PhoneInput({
+  className,
+  onChange,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <span className={cn("flex h-12 items-center rounded-2xl border border-border bg-surface-low pl-4 focus-within:border-brand", className)}>
+    <span
+      className={cn(
+        "flex h-12 items-center rounded-2xl border border-border bg-surface-low pl-4 focus-within:border-brand",
+        className,
+      )}
+    >
       <span className="text-sm font-bold text-primary">+91</span>
       <span className="mx-3 h-6 w-px bg-border" />
       <input
+        type="tel"
         inputMode="numeric"
         maxLength={10}
+        pattern="[0-9]{10}"
+        title="Enter a 10-digit mobile number (numbers only)"
         placeholder="9876543210"
         className="h-full flex-1 rounded-r-2xl bg-transparent pr-4 text-sm outline-none placeholder:text-muted-foreground/70"
         {...props}
+        onChange={(event) => {
+          event.target.value = sanitizePhoneDigits(event.target.value);
+          onChange?.(event);
+        }}
       />
     </span>
   );

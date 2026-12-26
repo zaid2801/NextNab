@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { reconcileOrderFees } from "@/integrations/orders/server";
 import { useAuth } from "./useAuth";
 import { useRealtimeInvalidation } from "./useRealtime";
 import type { OrderStatus, OrderWithItems, PaymentMethod, PlacedOrder } from "@/types";
@@ -85,13 +86,23 @@ export function usePlaceOrder() {
         _delivery_address: input.deliveryAddress,
         _method: input.method,
         _upi_id: input.upiId ?? null,
-        _cod_fee: input.codFee ?? 0,
+        _cod_fee: 0,
         _items: input.items,
         _delivery_lat: input.deliveryLat ?? null,
         _delivery_lng: input.deliveryLng ?? null,
       });
       if (error) throw error;
-      return (data ?? []) as PlacedOrder[];
+      const placed = (data ?? []) as PlacedOrder[];
+      if (placed.length > 0) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (accessToken) {
+          await reconcileOrderFees({
+            data: { orderIds: placed.map((o) => o.id), accessToken },
+          }).catch(() => undefined);
+        }
+      }
+      return placed;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["cart"] });

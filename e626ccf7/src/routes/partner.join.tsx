@@ -43,6 +43,7 @@ import {
   getShopDocumentConfig,
   isValidPhone,
   normalizeIndianPhone,
+  sanitizePhoneDigits,
 } from "@/lib/partner-options";
 import { formatDaysSummary, formatTimingRange } from "@/lib/stores";
 import { cn } from "@/lib/utils";
@@ -410,7 +411,7 @@ function PartnerJoinPage() {
               <Field label="Mobile number" required>
                 <PhoneInput
                   value={form.phone}
-                  onChange={(event) => set("phone")(normalizeIndianPhone(event.target.value))}
+                  onChange={(event) => set("phone")(sanitizePhoneDigits(event.target.value))}
                 />
               </Field>
               <Field label="City" required>
